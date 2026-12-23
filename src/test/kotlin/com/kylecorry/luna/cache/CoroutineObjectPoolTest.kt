@@ -1,5 +1,9 @@
 package com.kylecorry.luna.cache
 
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -176,5 +180,50 @@ class CoroutineObjectPoolTest {
         // The slot should not be consumed by the failed creation
         val obj = pool.acquire()
         Assertions.assertEquals("obj", obj)
+    }
+
+    @Test
+    fun waiterCreatesAnObjectWhenTheFactoryFails() = runBlocking {
+        val calls = AtomicInteger(0)
+        val fail = CompletableDeferred<Unit>()
+        val pool = CoroutineObjectPool(maxSize = 1) {
+            if (calls.incrementAndGet() == 1) {
+                fail.await()
+                throw IllegalStateException("factory failure")
+            }
+            "obj"
+        }
+
+        val failing = async(start = CoroutineStart.UNDISPATCHED) { runCatching { pool.acquire() } }
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { pool.acquire() }
+        fail.complete(Unit)
+
+        Assertions.assertTrue(failing.await().isFailure)
+        Assertions.assertEquals("obj", withTimeout(1000) { waiter.await() })
+    }
+
+    @Test
+    fun closeSucceedsAfterTheFactoryFails() = runBlocking {
+        val cleaned = ConcurrentLinkedQueue<String>()
+        val pool = CoroutineObjectPool<String>(maxSize = 1, cleanup = { cleaned.add(it) }) {
+            throw IllegalStateException("factory failure")
+        }
+
+        runCatching { pool.acquire() }
+        pool.close()
+
+        Assertions.assertEquals(0, cleaned.size)
+    }
+
+    @Test
+    fun objectIsNotLostWhenTheWaiterIsCancelled() = runBlocking {
+        val pool = CoroutineObjectPool(maxSize = 1) { "obj" }
+        val obj = pool.acquire()
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { pool.acquire() }
+
+        pool.release(obj)
+        waiter.cancelAndJoin()
+
+        Assertions.assertEquals("obj", withTimeout(1000) { pool.acquire() })
     }
 }

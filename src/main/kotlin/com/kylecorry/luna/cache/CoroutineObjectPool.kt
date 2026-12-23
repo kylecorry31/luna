@@ -8,24 +8,32 @@ class CoroutineObjectPool<T : Any>(
     private val cleanup: suspend (T) -> Unit = {},
     private val factory: suspend () -> T
 ) {
-    private val channel = Channel<T>(maxSize)
+    // A null wakes up a waiter to create an object, since a slot was freed by a failed creation
+    private val channel: Channel<T?> = Channel(maxSize) { returnToChannel(it) }
     private val created = AtomicInteger(0)
 
     suspend fun acquire(): T {
         channel.tryReceive().getOrNull()?.let { return it }
 
-        if (created.incrementAndGet() <= maxSize) {
-            return try {
-                factory()
-            } catch (e: Throwable) {
+        while (true) {
+            if (created.incrementAndGet() <= maxSize) {
+                return try {
+                    factory()
+                } catch (e: Throwable) {
+                    created.decrementAndGet()
+                    returnToChannel(null)
+                    throw e
+                }
+            } else {
                 created.decrementAndGet()
-                throw e
             }
-        } else {
-            created.decrementAndGet()
-        }
 
-        return channel.receive()
+            channel.receive()?.let { return it }
+        }
+    }
+
+    private fun returnToChannel(obj: T?) {
+        channel.trySend(obj)
     }
 
     suspend fun release(obj: T) {
@@ -38,6 +46,7 @@ class CoroutineObjectPool<T : Any>(
     suspend fun close() {
         channel.close()
         for (obj in channel) {
+            if (obj == null) continue
             cleanup(obj)
             created.decrementAndGet()
         }
