@@ -57,14 +57,7 @@ fun InputStream.readBytesUntil(
         if (endBuffer.contentEquals(stopSequence)) {
             return if (saveContent) {
                 val bytes = builder.toByteArray()
-                var stopIndex = bytes.size - stopSequence.size
-                if (trimStartAndEndOnly) {
-                    // Count the number of newlines at the end
-                    while (stopIndex > 0 && (bytes[stopIndex - 1] == '\n'.code.toByte() || bytes[stopIndex - 1] == '\r'.code.toByte())) {
-                        stopIndex--
-                    }
-                }
-                bytes.copyOfRange(0, stopIndex)
+                getContent(bytes, bytes.size - stopSequence.size, trimStartAndEndOnly)
             } else {
                 ByteArray(0)
             }
@@ -72,17 +65,20 @@ fun InputStream.readBytesUntil(
     }
     return if (saveContent) {
         val bytes = builder.toByteArray()
-        var stopIndex = bytes.size - stopSequence.size
-        if (trimStartAndEndOnly) {
-            // Count the number of newlines at the end
-            while (stopIndex > 0 && (bytes[stopIndex - 1] == '\n'.code.toByte() || bytes[stopIndex - 1] == '\r'.code.toByte())) {
-                stopIndex--
-            }
-        }
-        bytes.copyOfRange(0, stopIndex)
+        getContent(bytes, bytes.size, trimStartAndEndOnly)
     } else {
         ByteArray(0)
     }
+}
+
+private fun getContent(bytes: ByteArray, size: Int, trimEnd: Boolean): ByteArray {
+    var end = size
+    if (trimEnd) {
+        while (end > 0 && (bytes[end - 1] == '\n'.code.toByte() || bytes[end - 1] == '\r'.code.toByte())) {
+            end--
+        }
+    }
+    return bytes.copyOfRange(0, end)
 }
 
 fun BufferedReader.readLinesUntil(

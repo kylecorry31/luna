@@ -1,5 +1,7 @@
 package com.kylecorry.luna.streams
 
+import org.junit.jupiter.params.provider.ValueSource
+import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -188,4 +190,19 @@ class StreamUtilsTest {
         assertArrayEquals(byteArrayOf(0x41), output.toByteArray())
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["", "h", "hello"])
+    fun testReadBytesUntilReturnsEverythingWhenStopSequenceIsMissing(text: String) {
+        assertEquals(text, text.byteInputStream().readBytesUntil("END".toByteArray()).decodeToString())
+        assertEquals(
+            text,
+            "\n$text\r\n".byteInputStream()
+                .readBytesUntil("END".toByteArray(), trimStartAndEndOnly = true)
+                .decodeToString()
+        )
+        assertEquals(
+            0,
+            text.byteInputStream().readBytesUntil("END".toByteArray(), saveContent = false).size
+        )
+    }
 }
