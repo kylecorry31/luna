@@ -41,4 +41,11 @@ class ThrottleTest {
         assertFalse(throttle.isThrottled())
     }
 
+    @Test
+    fun firstCallIsNotThrottledWithALongWindow() {
+        val throttle = Throttle(Long.MAX_VALUE)
+
+        assertFalse(throttle.isThrottled())
+        assertTrue(throttle.isThrottled())
+    }
 }
