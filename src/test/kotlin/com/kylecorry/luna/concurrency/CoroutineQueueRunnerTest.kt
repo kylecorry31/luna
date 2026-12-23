@@ -1,5 +1,13 @@
 package com.kylecorry.luna.concurrency
 
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -9,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 class CoroutineQueueRunnerTest {
 
@@ -280,5 +289,147 @@ class CoroutineQueueRunnerTest {
             assertEquals(8, completed.get())
             runner.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun runsTasksAfterAnException() = runBlocking {
+        val runner = CoroutineQueueRunner()
+        val didRun = CompletableDeferred<Unit>()
+
+        runner.enqueue { throw IllegalStateException("Test exception") }
+        delay(100)
+        assertTrue(runner.enqueue { didRun.complete(Unit) })
+
+        withTimeout(1000) { didRun.await() }
+    }
+
+    @Test
+    fun skipIfRunningOnlyAcceptsOneConcurrentTask() = runBlocking(Dispatchers.Default) {
+        repeat(300) {
+            val runner = CoroutineQueueRunner(queueSize = 2)
+            val runs = AtomicInteger(0)
+            val release = CompletableDeferred<Unit>()
+
+            val accepted = (0..<4).map {
+                async {
+                    runner.skipIfRunning {
+                        runs.incrementAndGet()
+                        release.await()
+                    }
+                }
+            }.awaitAll()
+
+            assertEquals(1, accepted.count { it })
+            release.complete(Unit)
+            runner.cancelAndJoin()
+            assertTrue(runs.get() <= 1)
+        }
+    }
+
+    @Test
+    fun skipIfRunningSkipsWhileAnEnqueuedTaskIsStarting() = runBlocking(Dispatchers.Default) {
+        repeat(300) {
+            val runner = CoroutineQueueRunner(queueSize = 2)
+            val release = CompletableDeferred<Unit>()
+
+            runner.enqueue { release.await() }
+            repeat(20) {
+                assertFalse(runner.skipIfRunning {})
+            }
+
+            release.complete(Unit)
+            runner.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun skipIfRunningSkipsWhileTasksAreQueued() = runBlocking {
+        val runner = CoroutineQueueRunner(queueSize = 2)
+        val first = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+
+        runner.enqueue { first.await() }
+        runner.enqueue {
+            secondStarted.complete(Unit)
+            awaitCancellation()
+        }
+        first.complete(Unit)
+
+        withTimeout(1000) { secondStarted.await() }
+        assertFalse(runner.skipIfRunning {})
+        runner.cancelAndJoin()
+    }
+
+    @Test
+    fun skipIfRunningAcceptsATaskOnceIdle() = runBlocking {
+        val runner = CoroutineQueueRunner()
+        repeat(3) {
+            val didRun = CompletableDeferred<Unit>()
+            assertTrue(runner.skipIfRunning { didRun.complete(Unit) })
+            withTimeout(1000) { didRun.await() }
+            delay(20)
+        }
+    }
+
+    @Test
+    fun skipIfRunningAcceptsATaskAfterCancel() = runBlocking {
+        val runner = CoroutineQueueRunner()
+        val didRun = CompletableDeferred<Unit>()
+
+        runner.skipIfRunning { awaitCancellation() }
+        delay(20)
+        runner.cancel()
+
+        assertTrue(runner.skipIfRunning { didRun.complete(Unit) })
+        withTimeout(1000) { didRun.await() }
+    }
+
+    @Test
+    fun skipIfRunningAcceptsTasksThatCompleteImmediately() = runBlocking {
+        val runner = CoroutineQueueRunner(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            dispatcher = Dispatchers.Unconfined
+        )
+        var runs = 0
+
+        repeat(3) { assertTrue(runner.skipIfRunning { runs++ }) }
+
+        assertEquals(3, runs)
+    }
+
+    @Test
+    fun rejectedTasksDoNotMakeTheRunnerBusy() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val runner = CoroutineQueueRunner(queueSize = 0, queuePolicy = BufferOverflow.SUSPEND)
+        delay(50)
+
+        assertTrue(runner.enqueue { release.await() })
+        assertFalse(runner.enqueue { })
+        assertFalse(runner.skipIfRunning { })
+        release.complete(Unit)
+        delay(50)
+
+        assertTrue(runner.skipIfRunning { })
+    }
+
+    @Test
+    fun runnerIsIdleAfterATaskIsRejected() = runBlocking {
+        val pending = ArrayDeque<Runnable>()
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                pending.add(block)
+            }
+        }
+        val runner = CoroutineQueueRunner(
+            queueSize = 0,
+            scope = CoroutineScope(dispatcher),
+            queuePolicy = BufferOverflow.SUSPEND
+        )
+
+        // Without a buffer, tasks are rejected until the consumer starts
+        assertFalse(runner.enqueue { })
+        pending.removeFirst().run()
+
+        assertTrue(runner.skipIfRunning { })
     }
 }

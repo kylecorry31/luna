@@ -9,32 +9,28 @@ import kotlin.coroutines.CoroutineContext
 
 class CoroutineQueueRunner(
     private val queueSize: Int = 1,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val dispatcher: CoroutineContext = Dispatchers.Default,
     private val ignoreExceptions: Boolean = false,
     private val queuePolicy: BufferOverflow = BufferOverflow.DROP_LATEST
 ) {
-    private var taskChannel = newChannel()
-    private var consumerJob: Job? = null
-    private var isRunningTask = false
-    private val mutex = Mutex()
-    private val replaceMutex = Mutex()
-    private val consumerLock = Any()
+    private class TaskQueue(size: Int, policy: BufferOverflow) {
+        val channel = Channel<suspend () -> Unit>(size, policy)
 
-    init {
-        synchronized(consumerLock) {
-            launchConsumer(taskChannel)
-        }
+        /** True when there are no queued or running tasks */
+        var isIdle = true
     }
 
-    private fun newChannel() = Channel<suspend () -> Unit>(queueSize, queuePolicy)
+    private val lock = Any()
+    private val replaceMutex = Mutex()
+    private var queue = TaskQueue(queueSize, queuePolicy)
+    private var consumerJob: Job = launchConsumer(queue)
 
-    private fun launchConsumer(channel: Channel<suspend () -> Unit>) {
-        consumerJob?.cancel() // cancel the existing consumer job
-        consumerJob = scope.launch {
-            for (task in channel) {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun launchConsumer(queue: TaskQueue): Job {
+        return scope.launch {
+            for (task in queue.channel) {
                 try {
-                    mutex.withLock { isRunningTask = true }
                     withContext(dispatcher) {
                         task.invoke()
                     }
@@ -42,15 +38,16 @@ class CoroutineQueueRunner(
                     if (!ignoreExceptions) {
                         throw e
                     }
-                } finally {
-                    mutex.withLock { isRunningTask = false }
+                }
+                synchronized(lock) {
+                    queue.isIdle = queue.channel.isEmpty
                 }
             }
         }
     }
 
     suspend fun enqueue(task: suspend () -> Unit): Boolean {
-        return activeChannel().trySend(task).isSuccess
+        return synchronized(lock) { send(task) }
     }
 
     suspend fun replace(task: suspend () -> Unit) {
@@ -60,36 +57,42 @@ class CoroutineQueueRunner(
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun skipIfRunning(task: suspend () -> Unit): Boolean {
-        val channel = activeChannel()
-        val shouldEnqueue = mutex.withLock { !isRunningTask && channel.isEmpty }
-        if (shouldEnqueue) {
-            channel.trySend(task)
+        return synchronized(lock) {
+            activeQueue().isIdle && send(task)
         }
-        return shouldEnqueue
     }
 
     suspend fun cancelAndJoin() {
-        val job = synchronized(consumerLock) { consumerJob }
-        job?.cancelAndJoin()
-        synchronized(consumerLock) { taskChannel.close() }
+        val job = synchronized(lock) { consumerJob }
+        job.cancelAndJoin()
+        synchronized(lock) { queue.channel.close() }
     }
 
     fun cancel() {
-        synchronized(consumerLock) {
-            consumerJob?.cancel()
-            taskChannel.close()
+        synchronized(lock) {
+            consumerJob.cancel()
+            queue.channel.close()
         }
     }
 
-    private fun activeChannel(): Channel<suspend () -> Unit> {
-        return synchronized(consumerLock) {
-            if (consumerJob?.isActive != true) {
-                taskChannel = newChannel()
-                launchConsumer(taskChannel)
-            }
-            taskChannel
+    private fun send(task: suspend () -> Unit): Boolean {
+        val queue = activeQueue()
+        val wasIdle = queue.isIdle
+        // This must be set first since the task may complete during the send (ex. an unconfined dispatcher)
+        queue.isIdle = false
+        val wasSent = queue.channel.trySend(task).isSuccess
+        if (!wasSent) {
+            queue.isIdle = wasIdle
         }
+        return wasSent
+    }
+
+    private fun activeQueue(): TaskQueue {
+        if (!consumerJob.isActive) {
+            queue = TaskQueue(queueSize, queuePolicy)
+            consumerJob = launchConsumer(queue)
+        }
+        return queue
     }
 }

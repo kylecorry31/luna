@@ -3,6 +3,7 @@ package com.kylecorry.luna.concurrency
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
@@ -11,7 +12,7 @@ class BackgroundTask(
     private val task: suspend () -> Unit
 ) {
 
-    private val scope = CoroutineScope(context)
+    private val scope = CoroutineScope(SupervisorJob() + context)
     private var job: Job? = null
     private val lock = Any()
 

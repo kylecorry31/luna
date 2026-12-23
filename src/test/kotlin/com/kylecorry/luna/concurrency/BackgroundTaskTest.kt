@@ -114,20 +114,19 @@ class BackgroundTaskTest {
     }
 
     @Test
-    fun testTaskWithException() = runBlocking {
-        val task = BackgroundTask {
+    fun testTaskCanBeStartedAgainAfterAnException() = runBlocking {
+        val runs = AtomicInteger(0)
+        val task = BackgroundTask(CoroutineExceptionHandler { _, _ -> }) {
+            runs.incrementAndGet()
             throw IllegalStateException("Test exception")
         }
 
-        // Starting a task with an exception should not crash
+        task.start()
+        delay(100)
         task.start()
         delay(100)
 
-        // Should be able to start again
-        task.start()
-        delay(100)
-
-        assertTrue(true)
+        assertEquals(2, runs.get())
     }
 
     @Test
