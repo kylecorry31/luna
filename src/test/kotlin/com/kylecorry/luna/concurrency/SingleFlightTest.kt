@@ -1,5 +1,15 @@
 package com.kylecorry.luna.concurrency
 
+import org.junit.jupiter.api.Assertions.assertTrue
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -155,5 +165,107 @@ class SingleFlightTest {
 
         assertEquals(1, result)
         assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun waitersRetryWhenTheLeaderIsCancelled() = runBlocking {
+        val singleFlight = SingleFlight<String, Int>()
+        val calls = AtomicInteger(0)
+        val started = CompletableDeferred<Unit>()
+
+        val leader = launch {
+            singleFlight.invoke("key") {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        started.await()
+
+        val waiters = (0..<5).map {
+            async(start = CoroutineStart.UNDISPATCHED) {
+                singleFlight.invoke("key") {
+                    delay(20)
+                    calls.incrementAndGet()
+                }
+            }
+        }
+        leader.cancel()
+
+        assertEquals(List(5) { 1 }, withTimeout(2000) { waiters.awaitAll() })
+    }
+
+    @Test
+    fun cancellingAWaiterDoesNotAffectOthers() = runBlocking {
+        val singleFlight = SingleFlight<String, Int>()
+        val release = CompletableDeferred<Unit>()
+
+        val leader = async(start = CoroutineStart.UNDISPATCHED) {
+            singleFlight.invoke("key") {
+                release.await()
+                1
+            }
+        }
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) { singleFlight.invoke("key") { 2 } }
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { singleFlight.invoke("key") { 3 } }
+
+        cancelled.cancelAndJoin()
+        release.complete(Unit)
+
+        assertTrue(cancelled.isCancelled)
+        assertEquals(1, withTimeout(2000) { leader.await() })
+        assertEquals(1, withTimeout(2000) { waiter.await() })
+    }
+
+    @Test
+    fun sharesATimeoutInsideTheWorkWithoutRetrying() = runBlocking {
+        supervisorScope {
+            val singleFlight = SingleFlight<String, Int>()
+            val calls = AtomicInteger(0)
+
+            val results = (0..<3).map {
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching {
+                        singleFlight.invoke("key") {
+                            calls.incrementAndGet()
+                            withTimeout(20) { awaitCancellation() }
+                        }
+                    }.exceptionOrNull()
+                }
+            }
+
+            results.awaitAll().forEach { assertTrue(it is TimeoutCancellationException) }
+            assertEquals(1, calls.get())
+        }
+    }
+
+    @Test
+    fun keyIsUsableAfterTheLeaderIsCancelledUnderContention() = runBlocking(Dispatchers.Default) {
+        val singleFlight = SingleFlight<Int, Int>()
+        val contention = (0..<8).map { worker ->
+            launch {
+                while (isActive) {
+                    singleFlight.invoke(-1 - worker) { 0 }
+                }
+            }
+        }
+
+        val results = try {
+            (0..<200).map { key ->
+                val started = CompletableDeferred<Unit>()
+                val leader = launch {
+                    singleFlight.invoke(key) {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+                started.await()
+                leader.cancelAndJoin()
+                withTimeoutOrNull(1000) { runCatching { singleFlight.invoke(key) { key } }.getOrNull() }
+            }
+        } finally {
+            contention.forEach { it.cancel() }
+        }
+
+        assertEquals((0..<200).toList(), results)
     }
 }
