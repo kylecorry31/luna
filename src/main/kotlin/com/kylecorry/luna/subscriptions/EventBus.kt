@@ -2,7 +2,10 @@ package com.kylecorry.luna.subscriptions
 
 import com.kylecorry.luna.subscriptions.generic.Subscription
 
-class EventBus<T> {
+/**
+ * @param bufferSize the number of events held for a busy subscriber, after which its oldest events are dropped
+ */
+class EventBus<T>(private val bufferSize: Int = 64) {
     private val subscriptions = mutableMapOf<String, Subscription<T>>()
     private val subscriptionLock = Any()
 
@@ -16,7 +19,7 @@ class EventBus<T> {
     fun subscribe(topicId: String, callback: suspend (T) -> Unit) {
         synchronized(subscriptionLock) {
             val topic = subscriptions.getOrPut(topicId) {
-                Subscription()
+                Subscription(bufferSize = bufferSize)
             }
             topic.subscribe(callback)
         }

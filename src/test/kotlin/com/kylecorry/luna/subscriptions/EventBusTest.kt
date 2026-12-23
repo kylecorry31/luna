@@ -1,5 +1,7 @@
 package com.kylecorry.luna.subscriptions
 
+import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -139,5 +141,39 @@ class EventBusTest {
             }
             delay(10.milliseconds)
         }
+    }
+
+    @Test
+    fun deliversEveryEventInABurst() = runBlocking {
+        val values = CopyOnWriteArrayList<Int>()
+        val bus = EventBus<Int>()
+
+        bus.listen("topic") {
+            delay(1.milliseconds)
+            values.add(it)
+        }
+        (1..50).forEach { bus.publish("topic", it) }
+
+        waitUntil { values.size == 50 }
+        assertEquals((1..50).toList(), values)
+    }
+
+    @Test
+    fun dropsTheOldestEventsWhenTheBufferIsFull() = runBlocking {
+        val values = CopyOnWriteArrayList<Int>()
+        val release = CompletableDeferred<Unit>()
+        val bus = EventBus<Int>(bufferSize = 2)
+
+        bus.listen("topic") {
+            release.await()
+            values.add(it)
+        }
+        bus.publish("topic", 0)
+        delay(50.milliseconds)
+        (1..5).forEach { bus.publish("topic", it) }
+        release.complete(Unit)
+
+        waitUntil { values.size == 3 }
+        assertEquals(listOf(0, 4, 5), values)
     }
 }
