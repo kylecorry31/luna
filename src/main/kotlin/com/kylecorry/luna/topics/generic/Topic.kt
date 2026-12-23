@@ -15,7 +15,7 @@ class Topic<T : Any>(
 ) : ITopic<T> {
 
     override var value: Optional<T> = defaultValue
-        private set
+        internal set
 
     private val subscribers = mutableSetOf<Subscriber<T>>()
 

@@ -3,6 +3,7 @@ package com.kylecorry.luna.topics.generic
 import com.kylecorry.luna.concurrency.IFlowable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.*
 
@@ -18,14 +19,14 @@ interface ITopic<T : Any>: IFlowable<T> {
 }
 
 fun <T: Any> ITopic<T>.tap(fn: (T) -> Unit): ITopic<T> {
-    return TopicOperator(this, value) { result, _, value ->
+    return TopicOperator(this, value, currentValue = { value }) { result, _, value ->
         fn(value)
         result.publish(value)
     }
 }
 
 fun <T: Any, V: Any> ITopic<T>.map(fn: (T) -> V): ITopic<V> {
-    return TopicOperator(this, value.map(fn)) { result, _, value ->
+    return TopicOperator(this, value.map(fn), currentValue = { value.map(fn) }) { result, _, value ->
         result.publish(fn(value))
     }
 }
@@ -59,7 +60,7 @@ fun <T: Any> ITopic<T>.collect(minHistory: Int = 0, maxHistory: Int = Int.MAX_VA
 }
 
 fun <T: Any, V: Any> ITopic<T>.suspendMap(
-    scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     fn: suspend (T) -> V
 ): ITopic<V> {
     return TopicOperator(this) { result, _, value ->
@@ -70,7 +71,7 @@ fun <T: Any, V: Any> ITopic<T>.suspendMap(
 }
 
 fun <T: Any> ITopic<T>.distinct(): ITopic<T> {
-    return TopicOperator(this, value) { result, _, value ->
+    return TopicOperator(this, value, currentValue = { value }) { result, _, value ->
         val current = result.value
         if (current.isEmpty || current.get() != value) {
             result.publish(value)
@@ -79,7 +80,14 @@ fun <T: Any> ITopic<T>.distinct(): ITopic<T> {
 }
 
 fun <T: Any> ITopic<T>.filter(predicate: (T) -> Boolean): ITopic<T> {
-    return TopicOperator(this, value) { result, _, value ->
+    return TopicOperator(
+        this,
+        value.filter(predicate),
+        currentValue = { last ->
+            val current = value.filter(predicate)
+            if (current.isPresent) current else last
+        }
+    ) { result, _, value ->
         if (predicate(value)) {
             result.publish(value)
         }
@@ -97,7 +105,9 @@ fun <T: Any> ITopic<T>.replay(): ITopic<T> {
                     result.unsubscribe(subscriber)
                 }
             }
-        }) { result, _, value ->
+        },
+        currentValue = { value }
+    ) { result, _, value ->
         result.publish(value)
     }
 }

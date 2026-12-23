@@ -296,4 +296,120 @@ class TopicTest {
         assertEquals(5, topic.getOrNull())
     }
 
+    @Test
+    fun replayUsesTheCurrentValueOfTheSource() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        val replayed = topic.map { it * 10 }.distinct().tap { }.filter { it > 0 }.replay()
+        val values = mutableListOf<Int>()
+        val subscriber: (Int) -> Boolean = { values.add(it) }
+
+        topic.publish(2)
+        assertEquals(20, replayed.value.get())
+        replayed.subscribe(subscriber)
+        assertEquals(listOf(20), values)
+
+        replayed.unsubscribe(subscriber)
+        topic.publish(3)
+        assertEquals(30, replayed.value.get())
+        replayed.subscribe(subscriber)
+        topic.publish(4)
+        assertEquals(listOf(20, 30, 40), values)
+    }
+
+    @Test
+    fun distinctPublishesAChangeBackToAnOldValue() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        val distinct = topic.distinct()
+        val values = mutableListOf<Int>()
+
+        topic.publish(2)
+        distinct.subscribe { values.add(it) }
+        topic.publish(1)
+
+        assertEquals(listOf(1), values)
+    }
+
+    @Test
+    fun filterValueMatchesThePredicate() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        val filtered = topic.filter { it > 5 }
+        assertEquals(null, filtered.getOrNull())
+
+        val subscriber: (Int) -> Boolean = { true }
+        filtered.subscribe(subscriber)
+        topic.publish(6)
+        topic.publish(2)
+        filtered.unsubscribe(subscriber)
+
+        assertEquals(6, filtered.getOrNull())
+    }
+
+    @Test
+    fun mapsAreNotRecomputedWhileSubscribed() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        var calls = 0
+        val mapped = topic.map {
+            calls++
+            it
+        }
+        mapped.subscribe { true }
+        calls = 0
+
+        topic.publish(2)
+
+        assertEquals(2, mapped.getOrNull())
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun readingAReplayedValueStopsTheSource() = runBlocking {
+        var isStarted = false
+        val topic = Topic.lazy({ isStarted = true }, { isStarted = false }, Optional.of(1))
+
+        assertEquals(1, topic.replay().read())
+
+        assertEquals(false, isStarted)
+    }
+
+    @Test
+    fun canSuspendMapAfterAnException() = runBlocking {
+        val topic = Topic<Int>()
+        val mapped = topic.suspendMap {
+            check(it != 1)
+            it
+        }
+        mapped.subscribe { true }
+
+        topic.publish(1)
+        delay(50)
+        topic.publish(2)
+        delay(50)
+
+        assertEquals(2, mapped.getOrNull())
+    }
+
+    @Test
+    fun valueIsCurrentAfterASubscriberLeavesWhileSubscribing() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        // The source publishes 1 while being subscribed to, which differs from the initial value
+        val mapped = TopicOperator<Int, Int>(
+            topic.replay(),
+            currentValue = { topic.value }
+        ) { result, _, value -> result.publish(value) }
+
+        mapped.subscribe { false }
+        topic.publish(2)
+
+        assertEquals(2, mapped.getOrNull())
+    }
+
+    @Test
+    fun keepsAValuePublishedWhileSubscribing() {
+        val topic = Topic(defaultValue = Optional.of(1))
+        val collected = topic.replay().collect()
+
+        collected.subscribe { true }
+
+        assertEquals(listOf(1, 1), collected.getOrNull())
+    }
 }
