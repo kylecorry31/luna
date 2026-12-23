@@ -161,7 +161,7 @@ class DiskLRUCache<K, T>(
         val duration = duration ?: return false
         val now = System.currentTimeMillis()
         val cachedAt = file.lastModified()
-        return cachedAt >= now || now - cachedAt > duration.toMillis()
+        return cachedAt > now || now - cachedAt > duration.toMillis()
     }
 
     private fun removeOldest() {

@@ -65,7 +65,7 @@ class MemoryCachedValue<T>(
         }
 
         val now = Instant.now()
-        return cachedAt >= now || Duration.between(cachedAt, now) > duration
+        return cachedAt > now || Duration.between(cachedAt, now) > duration
     }
 
 }

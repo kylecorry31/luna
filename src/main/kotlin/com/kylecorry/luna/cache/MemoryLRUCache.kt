@@ -99,7 +99,7 @@ class MemoryLRUCache<K, T>(
         val time = values[key]?.cachedAt ?: return false
 
         val now = Instant.now()
-        return time >= now || Duration.between(time, now) > duration
+        return time > now || Duration.between(time, now) > duration
     }
 
     private class CachedValue<T>(val value: T, var cachedAt: Instant)
