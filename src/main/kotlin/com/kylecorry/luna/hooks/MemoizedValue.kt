@@ -10,7 +10,12 @@ class MemoizedValue<T> {
 
     fun getOrPut(vararg dependencies: Any?, value: () -> T): T = synchronized(lock) {
         if (changeDetector.hasChanges(dependencies)) {
-            cachedValue = value()
+            try {
+                cachedValue = value()
+            } catch (e: Throwable) {
+                changeDetector.reset()
+                throw e
+            }
         }
         // This cast is safe because the value is only set in the above block - it also handles if T is nullable
         @Suppress("UNCHECKED_CAST")

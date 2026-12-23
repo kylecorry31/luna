@@ -416,4 +416,16 @@ class HooksTest {
         hooks.stopStateUpdates()
     }
 
+    @Test
+    fun memoRecomputesAfterTheValueFunctionThrows() {
+        val hooks = Hooks()
+        hooks.memo("test", 1) { "old" }
+
+        assertThrows(IllegalStateException::class.java) {
+            hooks.memo("test", 2) { throw IllegalStateException("Test exception") }
+        }
+
+        assertEquals("new", hooks.memo("test", 2) { "new" })
+        assertEquals("new", hooks.memo("test", 2) { "newer" })
+    }
 }
