@@ -13,8 +13,8 @@ class VarintReader(private val data: ByteArray, offset: Int = 0) {
         var value = 0L
         var shift = 0
         while (true) {
-            require(shift < Long.SIZE_BITS) { "The varint is too long" }
             val byte = data[offset++].toInt() and 0xFF
+            require(shift != 63 || byte <= 1) { "The varint is too long" }
             value = value or ((byte and 0x7F).toLong() shl shift)
             if (byte < 0x80) {
                 return value
