@@ -1,10 +1,29 @@
 package com.kylecorry.luna.specifications
 
+import com.kylecorry.luna.testing.verifyForAll
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CoreSpecificationsTest {
+    @Test
+    fun booleanCompositionLaws() {
+        verifyForAll(0..7) { bits ->
+            val a = BooleanSpecification<Unit>(bits and 1 != 0)
+            val b = BooleanSpecification<Unit>(bits and 2 != 0)
+            val c = BooleanSpecification<Unit>(bits and 4 != 0)
+            fun Specification<Unit>.eval() = isSatisfiedBy(Unit)
+
+            a.not().not().eval() == a.eval() &&
+                a.and(b).not().eval() == a.not().or(b.not()).eval() &&
+                a.or(b).not().eval() == a.not().and(b.not()).eval() &&
+                a.and(b).and(c).eval() == a.and(b.and(c)).eval() &&
+                a.or(b).or(c).eval() == a.or(b.or(c)).eval() &&
+                a.and(b).eval() == (a.eval() && b.eval()) &&
+                a.or(b).eval() == (a.eval() || b.eval()) && a.not().eval() == !a.eval()
+        }
+    }
+
 
     @Test
     fun andSpecificationIsSatisfiedWhenBothSpecsAreSatisfied() {

@@ -1,5 +1,6 @@
 package com.kylecorry.luna.cache
 
+import com.kylecorry.luna.testing.verifyInvariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,6 +15,32 @@ import java.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 class MemoryLRUCacheTest {
+    private data class Access(val key: Int, val write: Boolean)
+
+    @Test
+    fun evictsLeastRecentlyUsedAcrossBoundedAccessSequences() {
+        val keys = 0..2
+        val accesses = keys.flatMap { listOf(Access(it, true), Access(it, false)) }
+        verifyInvariant(emptyList<Access>(), successors = { history ->
+            if (history.size == 4) emptyList() else accesses.map { history + it }
+        }) { history ->
+            runBlocking {
+                val cache = MemoryLRUCache<Int, Int>(size = 2)
+                val model = LinkedHashMap<Int, Int>(3, 0.75f, true)
+                history.forEachIndexed { index, (key, write) ->
+                    if (write) {
+                        model[key] = index
+                        if (model.size > 2) model.remove(model.keys.first())
+                        cache.put(key, index)
+                    } else {
+                        assertEquals(model[key], cache.get(key))
+                    }
+                }
+                keys.all { cache.peek(it) == model[it] }
+            }
+        }
+    }
+
 
     @Test
     fun getReturnsNullWhenEmpty() = runBlocking {

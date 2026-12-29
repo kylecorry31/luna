@@ -1,10 +1,30 @@
 package com.kylecorry.luna.struct
 
+import com.kylecorry.luna.testing.checkProperty
+import com.kylecorry.luna.testing.verifyForAll
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class BytePlanesTest {
+    @Test
+    fun reconstructsUnsignedValuesAtEveryWidth() {
+        verifyForAll(1..7) { width ->
+            checkProperty(seed = width, generate = {
+                nextInt(16) to List(nextInt(33)) { nextLong(1L shl (8 * width)) }
+            }) { (offset, values) ->
+                val data = ByteArray(offset + width * values.size)
+                values.forEachIndexed { index, value ->
+                    repeat(width) { plane ->
+                        data[offset + plane * values.size + index] = (value ushr (8 * plane)).toByte()
+                    }
+                }
+                BytePlanes.readUnsigned(data, offset, values.size, width).toList() == values
+            }
+            true
+        }
+    }
+
 
     @Test
     fun readsValuesStoredByByte() {
