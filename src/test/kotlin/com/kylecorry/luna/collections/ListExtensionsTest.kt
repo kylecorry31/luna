@@ -1,9 +1,25 @@
 package com.kylecorry.luna.collections
 
+import com.kylecorry.lynx.verifyForAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ListExtensionsTest {
+    @Test
+    fun combinationsMatchSubsetsByPosition() {
+        verifyForAll(0..8) { length ->
+            val items = (0 until length).toList()
+            val subsets = (0 until (1 shl length)).map { mask ->
+                items.filter { mask and (1 shl it) != 0 }
+            }
+            (0..length + 1).all { size ->
+                val expected = subsets.filter { it.size == size }
+                val actual = items.combinations(size)
+                actual.size == expected.size && actual.toSet() == expected.toSet()
+            }
+        }
+    }
+
 
     @Test
     fun combinationsOfSizeZeroIsTheEmptyCombination() {

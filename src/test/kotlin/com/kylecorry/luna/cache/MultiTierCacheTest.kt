@@ -1,5 +1,6 @@
 package com.kylecorry.luna.cache
 
+import com.kylecorry.lynx.checkStateMachine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -12,6 +13,69 @@ import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 
 class MultiTierCacheTest {
+    private enum class Action { Put, Get, Peek, GetOrPut, EvictTop, Invalidate, Clear }
+
+    private class Model {
+        val values = mutableMapOf<Int, Int>()
+        val promoted = mutableSetOf<Int>()
+    }
+
+    @Test
+    fun maintainsTierContentsAcrossOperations() {
+        val keys = 0..2
+        checkStateMachine(
+            seed = 81,
+            model = { Model() },
+            system = { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) },
+            generate = { Triple(Action.entries.random(this), keys.random(this), nextInt()) }
+        ) { model, cache, (action, key, value) ->
+            runBlocking {
+                val (top, bottom) = cache.caches
+                val expected = model.values[key]
+                when (action) {
+                    Action.Put -> {
+                        cache.put(key, value)
+                        model.values[key] = value
+                        model.promoted.add(key)
+                    }
+                    Action.Get -> {
+                        assertEquals(expected, cache.get(key))
+                        if (expected != null) model.promoted.add(key)
+                    }
+                    Action.Peek -> assertEquals(expected, cache.peek(key))
+                    Action.GetOrPut -> {
+                        var lookups = 0
+                        val result = cache.getOrPut(key) {
+                            lookups++
+                            value
+                        }
+                        assertEquals(if (expected == null) 1 else 0, lookups)
+                        assertEquals(model.values.getOrPut(key) { value }, result)
+                        model.promoted.add(key)
+                    }
+                    Action.EvictTop -> {
+                        top.invalidate(key)
+                        model.promoted.remove(key)
+                    }
+                    Action.Invalidate -> {
+                        cache.invalidate(key)
+                        model.values.remove(key)
+                        model.promoted.remove(key)
+                    }
+                    Action.Clear -> {
+                        cache.clear()
+                        model.values.clear()
+                        model.promoted.clear()
+                    }
+                }
+                keys.all { k ->
+                    val topValue = if (k in model.promoted) model.values[k] else null
+                    top.peek(k) == topValue && bottom.peek(k) == model.values[k]
+                }
+            }
+        }
+    }
+
 
     @Test
     fun constructorRequiresAtLeastOneCache() {
