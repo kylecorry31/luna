@@ -6,25 +6,24 @@ class ObjectPool<T>(
 ) {
 
     private val inUse = mutableListOf<T>()
-    private val available = mutableSetOf<T>()
-    private val lock = Object()
+    private val available = ArrayDeque<T>()
+    private val lock = Any()
 
     val size: Int
-        get() = inUse.size + available.size
+        get() = synchronized(lock) { inUse.size + available.size }
 
     /**
      * Gets an object from the pool, or creates a new one if the pool is empty
      */
     fun get(): T {
         synchronized(lock) {
-            val existing = available.firstOrNull()
-            if (existing != null) {
-                available.remove(existing)
+            if (available.isNotEmpty()) {
+                val existing = available.removeFirst()
                 inUse.add(existing)
                 return existing
             }
 
-            if (maxSize != null && size >= maxSize) {
+            if (maxSize != null && inUse.size >= maxSize) {
                 throw RuntimeException("The pool is already at the maximum size")
             }
 
@@ -35,13 +34,13 @@ class ObjectPool<T>(
     }
 
     /**
-     * Releases an object back into the pool
+     * Returns the borrowed instance to the pool. Unrecognized instances are ignored.
      */
     fun release(obj: T) {
         synchronized(lock) {
-            val removed = inUse.remove(obj)
-            if (removed) {
-                available.add(obj)
+            val index = inUse.indexOfFirst { it === obj }
+            if (index >= 0) {
+                available.addLast(inUse.removeAt(index))
             }
         }
     }
@@ -51,10 +50,8 @@ class ObjectPool<T>(
      */
     fun reset() {
         synchronized(lock) {
-            for (obj in inUse) {
-                inUse.remove(obj)
-                available.add(obj)
-            }
+            available.addAll(inUse)
+            inUse.clear()
         }
     }
 
