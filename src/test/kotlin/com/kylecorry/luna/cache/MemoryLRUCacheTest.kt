@@ -1,6 +1,6 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.luna.testing.verifyInvariant
+import com.kylecorry.lynx.verifyInvariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

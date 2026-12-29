@@ -53,10 +53,14 @@ publishing {
 
 repositories {
     mavenCentral()
+    maven("https://jitpack.io") {
+        content { includeModule("com.github.kylecorry31", "lynx") }
+    }
 }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    testImplementation("com.github.kylecorry31:lynx:0.1.0")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

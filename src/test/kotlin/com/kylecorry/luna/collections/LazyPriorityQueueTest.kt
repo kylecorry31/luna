@@ -1,6 +1,6 @@
 package com.kylecorry.luna.collections
 
-import com.kylecorry.luna.testing.checkStateMachine
+import com.kylecorry.lynx.checkStateMachine
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

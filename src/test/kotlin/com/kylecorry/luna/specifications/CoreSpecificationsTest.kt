@@ -1,6 +1,6 @@
 package com.kylecorry.luna.specifications
 
-import com.kylecorry.luna.testing.verifyForAll
+import com.kylecorry.lynx.verifyForAll
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

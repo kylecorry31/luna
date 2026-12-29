@@ -1,7 +1,7 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.luna.testing.checkProperty
-import com.kylecorry.luna.testing.verifyForAll
+import com.kylecorry.lynx.checkProperty
+import com.kylecorry.lynx.verifyForAll
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
