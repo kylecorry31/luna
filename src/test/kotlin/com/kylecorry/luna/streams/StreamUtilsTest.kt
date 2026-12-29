@@ -1,5 +1,6 @@
 package com.kylecorry.luna.streams
 
+import com.kylecorry.lynx.checkProperty
 import org.junit.jupiter.params.provider.ValueSource
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -11,6 +12,22 @@ import java.io.ByteArrayOutputStream
 import java.io.StringReader
 
 class StreamUtilsTest {
+    @Test
+    fun matchesFirstDelimiterAndLeavesRemainingBytesUnread() {
+        checkProperty(iterations = 1000, seed = 38, generate = {
+            val delimiter = List(nextInt(1, 6)) { nextInt(3).toByte() }
+            val input = List(nextInt(25)) { nextInt(3).toByte() }
+            (if (nextBoolean()) input + delimiter + input else input) to delimiter
+        }) { (input, delimiter) ->
+            val start = input.windowed(delimiter.size).indexOf(delimiter)
+            val expected = if (start < 0) input else input.take(start)
+            val remaining = if (start < 0) emptyList() else input.drop(start + delimiter.size)
+            val stream = input.toByteArray().inputStream()
+            val result = stream.readBytesUntil(delimiter.toByteArray(), trimLines = false)
+            result.toList() == expected && stream.readBytes().toList() == remaining
+        }
+    }
+
 
     @Test
     fun testInputStreamReadUntilChar() {

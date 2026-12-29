@@ -54,7 +54,7 @@ fun InputStream.readBytesUntil(
         endBuffer[endIndex] = byte.toByte()
         endIndex++
 
-        if (endBuffer.contentEquals(stopSequence)) {
+        if (endIndex == stopSequence.size && endBuffer.contentEquals(stopSequence)) {
             return if (saveContent) {
                 val bytes = builder.toByteArray()
                 getContent(bytes, bytes.size - stopSequence.size, trimStartAndEndOnly)
