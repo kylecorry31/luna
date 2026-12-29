@@ -6,31 +6,17 @@ class EqualityChangeDetector : ChangeDetector {
     private var cachedValues: MutableList<Any?>? = null
 
     override fun hasChanges(values: Array<out Any?>): Boolean = synchronized(lock) {
+        val cached = cachedValues
+        if (cached == null || cached.size != values.size) {
+            cachedValues = values.toMutableList()
+            return true
+        }
+
         var changed = false
-
-        val cached = if (cachedValues == null) {
-            cachedValues = mutableListOf()
-            changed = true
-            cachedValues
-        } else {
-            cachedValues
-        }!!
-
-        if (cached.size != values.size) {
-            values.forEachIndexed { index, value ->
-                if (index >= cached.size) {
-                    cached.add(value)
-                } else {
-                    cached[index] = value
-                }
-            }
-            changed = true
-        } else {
-            values.forEachIndexed { index, value ->
-                if (value != cached[index]) {
-                    cached[index] = value
-                    changed = true
-                }
+        values.forEachIndexed { index, value ->
+            if (value != cached[index]) {
+                cached[index] = value
+                changed = true
             }
         }
 
