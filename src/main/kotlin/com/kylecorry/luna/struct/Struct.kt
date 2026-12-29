@@ -40,7 +40,7 @@ private fun struct.writeBytes(offset: Int, bytes: ByteArray) {
 
 fun struct.getOffset(index: Int): Int {
     val addressSize = this[0]
-    val fieldCount = this[1]
+    val fieldCount = this[1].toInt() and 0xFF
 
     if (index !in 0..<fieldCount) {
         throw IndexOutOfBoundsException("Index $index out of bounds for struct with $fieldCount fields")
@@ -54,7 +54,7 @@ fun struct.getOffset(index: Int): Int {
 }
 
 fun struct.getFieldSize(index: Int): Int {
-    val fieldCount = this[1]
+    val fieldCount = this[1].toInt() and 0xFF
     val startOffset = getOffset(index)
     val endOffset = if (index == fieldCount - 1) {
         this.size

@@ -1,9 +1,42 @@
 package com.kylecorry.luna.struct
 
+import com.kylecorry.luna.testing.checkProperty
+import com.kylecorry.luna.testing.verifyForAll
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StructTest {
+    @Test
+    fun roundTripsAllDocumentedFieldCounts() {
+        verifyForAll(1..255) { count ->
+            val data = createStruct(*IntArray(count) { INT })
+            repeat(count) { data.writeInt(it, it) }
+            (0 until count).all { data.readInt(it) == it }
+        }
+    }
+
+    @Test
+    fun roundTripsMixedPrimitiveFields() {
+        checkProperty(seed = 23, generate = { nextLong() }) { bits ->
+            val data = createStruct(BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, BOOLEAN)
+            val float = Float.fromBits(bits.toInt())
+            val double = Double.fromBits(bits)
+            data.writeByte(0, bits.toByte())
+            data.writeShort(1, bits.toShort())
+            data.writeInt(2, bits.toInt())
+            data.writeLong(3, bits)
+            data.writeChar(4, bits.toInt().toChar())
+            data.writeFloat(5, float)
+            data.writeDouble(6, double)
+            data.writeBoolean(7, bits < 0)
+            data.readByte(0) == bits.toByte() && data.readShort(1) == bits.toShort() &&
+                data.readInt(2) == bits.toInt() && data.readLong(3) == bits &&
+                data.readChar(4) == bits.toInt().toChar() &&
+                data.readFloat(5).toBits() == float.toBits() &&
+                data.readDouble(6).toBits() == double.toBits() && data.readBoolean(7) == (bits < 0)
+        }
+    }
+
 
     @Test
     fun testByte() {
