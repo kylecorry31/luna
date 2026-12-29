@@ -8,6 +8,45 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 
 class StringExtensionsTest {
+
+    @Test
+    fun integerStringsRoundTrip() {
+        checkProperty(iterations = 1000, seed = 73, generate = { nextLong() }) { value ->
+            value.toString().toLongCompat() == value &&
+                value.toInt().toString().toIntCompat() == value.toInt()
+        }
+    }
+
+    @Test
+    fun integerParsersRespectSignedBounds() {
+        verifyForAll(listOf(Int.MIN_VALUE, Int.MAX_VALUE)) { it.toString().toIntCompat() == it }
+        verifyForAll(listOf(Long.MIN_VALUE, Long.MAX_VALUE)) { it.toString().toLongCompat() == it }
+        verifyForAll(listOf("-2147483649", "2147483648")) { it.toIntCompat() == null }
+        verifyForAll(listOf("-9223372036854775809", "9223372036854775808")) {
+            it.toLongCompat() == null
+        }
+    }
+
+    @Test
+    fun bracketBalanceMatchesStackForAllShortInputs() {
+        fun matchesStack(input: String): Boolean {
+            val stack = ArrayDeque<Char>()
+            for (char in input) {
+                when (char) {
+                    '[' -> stack.addLast(char)
+                    ']' -> if (stack.removeLastOrNull() == null) return false
+                }
+            }
+            return stack.isEmpty()
+        }
+
+        var inputs = listOf("")
+        for (length in 0..8) {
+            verifyForAll(inputs) { it.areBracketsBalanced('[', ']') == matchesStack(it) }
+            if (length < 8) inputs = inputs.flatMap { prefix -> "[]x".map { prefix + it } }
+        }
+    }
+
     @Test
     fun floatingPointStringsRoundTripWithEitherDecimalSeparator() {
         checkProperty(iterations = 1000, seed = 12, generate = { nextLong() }) { bits ->
