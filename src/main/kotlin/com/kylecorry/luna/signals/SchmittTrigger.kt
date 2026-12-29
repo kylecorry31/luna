@@ -11,7 +11,7 @@ class SchmittTrigger(
 
     fun update(value: Float): Boolean {
         val actualThreshold = if (wasRun) {
-            if (wasTriggered) {
+            if (wasTriggered == trueIfAbove) {
                 threshold - hysteresisAmount
             } else {
                 threshold + hysteresisAmount
