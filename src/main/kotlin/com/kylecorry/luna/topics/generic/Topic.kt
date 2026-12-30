@@ -17,6 +17,10 @@ class Topic<T : Any>(
     override var value: Optional<T> = defaultValue
         internal set
 
+    @Volatile
+    internal var publishCount = 0L
+        private set
+
     private val subscribers = mutableSetOf<Subscriber<T>>()
 
     override fun subscribe(subscriber: Subscriber<T>) {
@@ -58,6 +62,7 @@ class Topic<T : Any>(
 
     fun publish(value: T) {
         this.value = Optional.of(value)
+        publishCount++
         val subs = synchronized(subscribers) {
             subscribers.toList()
         }

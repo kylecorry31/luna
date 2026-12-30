@@ -33,8 +33,12 @@ class TopicOperator<V: Any, T: Any>(
         get() = if (isObservingBase) topic.value else currentValue(topic.value)
 
     private fun onSubscriberAdded(count: Int, subscriber: Subscriber<T>){
+        val publishesBefore = topic.publishCount
         if (count == 1) startObservingBase()
-        onSubscriberAdded(count, subscriber, topic)
+        // A value published while starting to observe the base topic has already reached this subscriber
+        if (topic.publishCount == publishesBefore) {
+            onSubscriberAdded(count, subscriber, topic)
+        }
     }
 
     private fun startObservingBase() {
