@@ -4,16 +4,39 @@ import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 
+/**
+ * Reads UTF-8 text until a character matches the predicate. The matching character is consumed but not returned.
+ */
 fun InputStream.readUntil(predicate: (char: Char) -> Boolean): String {
     val builder = StringBuilder()
-    var b: Int
-    while ((read().also { b = it }) > -1) {
-        val char = b.toChar()
-        if (predicate(char)) break
-        builder.append(char)
-    }
+    val decoder = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPLACE)
+        .onUnmappableCharacter(CodingErrorAction.REPLACE)
+    // A character is at most 4 bytes. One byte is read at a time so nothing past the match is consumed.
+    val input = ByteBuffer.allocate(4)
+    val output = CharBuffer.allocate(4)
+
+    do {
+        val byte = read()
+        val isEnd = byte == -1
+        if (!isEnd) input.put(byte.toByte())
+        input.flip()
+        decoder.decode(input, output, isEnd)
+        input.compact()
+        if (isEnd) decoder.flush(output)
+        output.flip()
+        while (output.hasRemaining()) {
+            val char = output.get()
+            if (predicate(char)) return builder.toString()
+            builder.append(char)
+        }
+        output.clear()
+    } while (!isEnd)
 
     return builder.toString()
 }
@@ -100,8 +123,7 @@ fun BufferedReader.readLinesUntil(
 
         if (line.trim().endsWith(stopSequence)) {
             return if (saveContent) {
-                val idx = builder.indexOf(stopSequence)
-                builder.substring(0, idx)
+                builder.substring(0, builder.lastIndexOf(stopSequence))
             } else {
                 ""
             }
