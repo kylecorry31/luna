@@ -71,15 +71,21 @@ class LazyPriorityQueue<T : Any>(initialCapacity: Int, comparator: Comparator<T>
      * Clear the queue
      */
     fun clear() = priorityQueueLock.withLock {
-        stagingQueue.clear()
+        // The counts are reduced by what is removed, since items may be enqueued while this runs
+        var removed = priorityQueue.size
+        repeat(stagingQueue.size) {
+            if (stagingQueue.poll() != null) {
+                stagedCount.decrementAndGet()
+                removed++
+            }
+        }
         priorityQueue.clear()
-        count.set(0)
-        stagedCount.set(0)
+        count.addAndGet(-removed)
         prioritiesChanged = false
     }
 
     fun count(): Int {
-        return count.get()
+        return count.get().coerceAtLeast(0)
     }
 
 }

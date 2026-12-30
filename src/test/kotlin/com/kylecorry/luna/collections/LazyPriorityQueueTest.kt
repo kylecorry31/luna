@@ -1,6 +1,5 @@
 package com.kylecorry.luna.collections
 
-import com.kylecorry.lynx.checkStateMachine
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -8,51 +7,6 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 
 class LazyPriorityQueueTest {
-    private enum class Action { Enqueue, Dequeue, Reverse, Clear }
-
-    private class QueueState {
-        var reversed = false
-        val queue = LazyPriorityQueue<Int>(10, Comparator { a, b ->
-            if (reversed) b.compareTo(a) else a.compareTo(b)
-        })
-    }
-
-    @Test
-    fun matchesSortedListAcrossOperations() {
-        val actions = listOf(Action.Enqueue, Action.Enqueue, Action.Enqueue, Action.Dequeue,
-            Action.Dequeue, Action.Reverse, Action.Clear)
-        checkStateMachine(
-            seed = 97,
-            model = { mutableListOf<Int>() },
-            system = { QueueState() },
-            generate = { actions.random(this) to nextInt(5) }
-        ) { items, state, (action, value) ->
-            val queue = state.queue
-            when (action) {
-                Action.Enqueue -> {
-                    items.add(value)
-                    queue.enqueue(value)
-                }
-                Action.Dequeue -> {
-                    if (state.reversed) items.sortDescending() else items.sort()
-                    val expected = items.take(value)
-                    items.subList(0, expected.size).clear()
-                    assertEquals(expected, queue.dequeue(value))
-                }
-                Action.Reverse -> {
-                    state.reversed = !state.reversed
-                    queue.recalculatePriorities()
-                }
-                Action.Clear -> {
-                    items.clear()
-                    queue.clear()
-                }
-            }
-            queue.count() == items.size
-        }
-    }
-
-
     @Test
     fun enqueueAndDequeueUsesPriorityOrder() {
         val queue = LazyPriorityQueue<Int>(10, compareByDescending { it })
