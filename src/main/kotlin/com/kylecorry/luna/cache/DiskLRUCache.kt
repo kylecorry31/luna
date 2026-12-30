@@ -3,12 +3,14 @@ package com.kylecorry.luna.cache
 import com.kylecorry.luna.concurrency.SingleFlight
 import com.kylecorry.luna.serialization.ISerializer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.File
 import java.time.Duration
 
@@ -31,6 +33,13 @@ class DiskLRUCache<K, T>(
     private val tempFilePrefix = ".luna-cache-"
     private val tempFileSuffix = ".tmp"
 
+    // Fair, so asynchronous writes and removals happen in the order they were requested
+    private val orderMutex = Mutex()
+
+    // Files which are used in quick succession can have the same modified time
+    private val useOrder = mutableMapOf<File, Long>()
+    private var useCount = 0L
+
     override suspend fun get(key: K): T? {
         return getCached(key, updateLastUsed = true)?.value
     }
@@ -45,7 +54,7 @@ class DiskLRUCache<K, T>(
                 val file = getFile(key)
                 if (hasValidCache(file)) {
                     if (updateLastUsed) {
-                        file.setLastModified(System.currentTimeMillis())
+                        markUsed(file)
                     }
                     file.copyTo(tmp, true)
                     true
@@ -66,8 +75,13 @@ class DiskLRUCache<K, T>(
 
     override suspend fun put(key: K, value: T) {
         if (async) {
-            asyncScope.launch {
-                putSync(key, value)
+            // Starting immediately puts this write in line before the caller can request anything else
+            asyncScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                orderMutex.withLock {
+                    // Leaves the caller's thread before doing any work
+                    yield()
+                    putSync(key, value)
+                }
             }
         } else {
             putSync(key, value)
@@ -83,7 +97,7 @@ class DiskLRUCache<K, T>(
                 val file = getFile(key)
                 file.parentFile?.mkdirs()
                 tmp.copyTo(file, true)
-                file.setLastModified(System.currentTimeMillis())
+                markUsed(file)
                 removeOldest()
             }
         }
@@ -107,27 +121,33 @@ class DiskLRUCache<K, T>(
         }
     }
 
-    override suspend fun invalidate(key: K) {
-        stateMutex.withLock {
-            withContext(Dispatchers.IO) {
-                getFile(key).delete()
+    override suspend fun invalidate(key: K) = afterPendingWrites {
+        val file = getFile(key)
+        file.delete()
+        useOrder.remove(file)
+    }
+
+    override suspend fun clear() = afterPendingWrites {
+        if (baseFolder.exists()) {
+            baseFolder.walkBottomUp()
+                .filter { it != baseFolder }
+                .filter { it.isDirectory || (it.isFile && !isTempFile(it)) }
+                .forEach { it.delete() }
+        }
+        useOrder.clear()
+    }
+
+    private suspend fun afterPendingWrites(block: () -> Unit) {
+        orderMutex.withLock {
+            stateMutex.withLock {
+                withContext(Dispatchers.IO) { block() }
             }
         }
     }
 
-    override suspend fun clear() {
-        stateMutex.withLock {
-            withContext(Dispatchers.IO) {
-                if (!baseFolder.exists()) {
-                    return@withContext
-                }
-
-                baseFolder.walkBottomUp()
-                    .filter { it != baseFolder }
-                    .filter { it.isDirectory || (it.isFile && !isTempFile(it)) }
-                    .forEach { it.delete() }
-            }
-        }
+    private fun markUsed(file: File) {
+        file.setLastModified(System.currentTimeMillis())
+        useOrder[file] = ++useCount
     }
 
     private fun getFile(key: K): File {
@@ -169,11 +189,12 @@ class DiskLRUCache<K, T>(
         val files = baseFolder
             .walkTopDown()
             .filter { it.isFile && !isTempFile(it) }
-            .sortedBy(File::lastModified)
+            .sortedWith(compareBy<File> { it.lastModified() }.thenBy { useOrder[it] ?: 0 })
             .toList()
 
         files.take((files.size - size).coerceAtLeast(0)).forEach {
             it.delete()
+            useOrder.remove(it)
         }
     }
 
