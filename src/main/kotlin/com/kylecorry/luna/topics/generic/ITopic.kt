@@ -40,7 +40,7 @@ fun <T: Any> ITopic<T>.collect(minHistory: Int = 0, maxHistory: Int = Int.MAX_VA
         }
     }
 
-    val initial = if (data.size > minHistory) {
+    val initial = if (data.isNotEmpty() && data.size >= minHistory) {
         Optional.of(data.toList())
     } else {
         Optional.empty()

@@ -1,5 +1,7 @@
 package com.kylecorry.luna.topics.generic
 
+import org.junit.jupiter.api.Assertions.assertTrue
+import java.util.Optional
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -411,5 +413,13 @@ class TopicTest {
         collected.subscribe { true }
 
         assertEquals(listOf(1, 1), collected.getOrNull())
+    }
+
+    @Test
+    fun collectStartsWithTheCurrentValueWhenItIsEnoughHistory() {
+        val topic = Topic<Int>(defaultValue = Optional.of(1))
+
+        assertEquals(listOf(1), topic.collect(minHistory = 1).value.get())
+        assertTrue(topic.collect(minHistory = 2).value.isEmpty)
     }
 }
