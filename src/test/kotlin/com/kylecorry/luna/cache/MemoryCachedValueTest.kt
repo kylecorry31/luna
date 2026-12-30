@@ -122,4 +122,23 @@ class MemoryCachedValueTest {
 
         assertEquals(emptyList<String>(), cleaned)
     }
+
+    @Test
+    fun puttingTheSameInstanceAgainDoesNotCleanItUp() = runBlocking {
+        val cleaned = mutableListOf<String>()
+        val cache = MemoryCachedValue<String>(cleanup = { cleaned.add(it) })
+
+        cache.put("value")
+        cache.put("value")
+
+        assertEquals("value", cache.get())
+        assertEquals(emptyList<String>(), cleaned)
+    }
+
+    @Test
+    fun getReturnsInitialValueBeforeItExpires() = runBlocking {
+        val cache = MemoryCachedValue("value", Duration.ofHours(1))
+
+        assertEquals("value", cache.get())
+    }
 }

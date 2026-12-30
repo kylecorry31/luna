@@ -12,7 +12,7 @@ class MemoryCachedValue<T>(
 ) {
 
     private var value: T? = initialValue
-    private var cachedAt = Instant.MIN
+    private var cachedAt = if (initialValue == null) Instant.MIN else Instant.now()
     private var mutex = Mutex()
 
     suspend fun get(): T? {
@@ -27,7 +27,7 @@ class MemoryCachedValue<T>(
 
     suspend fun put(value: T) {
         mutex.withLock {
-            this.value?.let { cleanup(it) }
+            this.value?.let { if (it !== value) cleanup(it) }
             this.value = value
             this.cachedAt = Instant.now()
         }
@@ -40,7 +40,7 @@ class MemoryCachedValue<T>(
                 return@withLock lastValue
             }
             val newValue = lookup()
-            value?.let { cleanup(it) }
+            value?.let { if (it !== newValue) cleanup(it) }
             value = newValue
             cachedAt = Instant.now()
             newValue
