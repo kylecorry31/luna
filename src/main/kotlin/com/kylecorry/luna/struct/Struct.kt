@@ -229,11 +229,13 @@ fun struct.readBoolean(index: Int): Boolean {
 
 fun struct.readString(index: Int, charset: Charset = Charsets.UTF_8): String {
     val bytes = readByteArray(index)
-    val nullTerminatorIndex = bytes.indexOf(0)
-    if (nullTerminatorIndex != -1) {
-        return bytes.copyOf(nullTerminatorIndex).toString(charset)
+    // The null terminator is wider than a byte in some charsets, such as UTF-16
+    val width = "\u0000\u0000".toByteArray(charset).size - "\u0000".toByteArray(charset).size
+    var end = 0
+    while (end + width <= bytes.size && (end..<end + width).any { bytes[it] != 0.toByte() }) {
+        end += width
     }
-    return bytes.toString(charset)
+    return bytes.copyOf(end).toString(charset)
 }
 
 fun struct.readByteArray(index: Int): ByteArray {
