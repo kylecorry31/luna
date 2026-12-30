@@ -15,46 +15,69 @@ class CoroutineQueueRunner(
     private val queuePolicy: BufferOverflow = BufferOverflow.DROP_LATEST
 ) {
     private class TaskQueue(size: Int, policy: BufferOverflow) {
-        val channel = Channel<suspend () -> Unit>(size, policy)
+        val channel: Channel<suspend () -> Unit> = createChannel(size, policy)
 
         /** True when there are no queued or running tasks */
         var isIdle = true
+
+        // A DROP_LATEST channel reports a dropped task as sent. A suspending channel drops the same
+        // tasks when only trySend is used, but reports it.
+        private fun createChannel(size: Int, policy: BufferOverflow): Channel<suspend () -> Unit> {
+            // A CONFLATED size only allows SUSPEND, so it is left for the channel to reject
+            if (policy != BufferOverflow.DROP_LATEST || size == Channel.CONFLATED) {
+                return Channel(size, policy)
+            }
+            // A dropping channel always has room for at least one task
+            val hasNoSize = size == Channel.RENDEZVOUS || size == Channel.BUFFERED
+            return Channel(if (hasNoSize) 1 else size)
+        }
     }
 
     private val lock = Any()
-    private val replaceMutex = Mutex()
+
+    // Held while consuming, so a new consumer waits for a cancelled one to finish its task
+    private val consumerMutex = Mutex()
     private var queue = TaskQueue(queueSize, queuePolicy)
     private var consumerJob: Job = launchConsumer(queue)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun launchConsumer(queue: TaskQueue): Job {
         return scope.launch {
-            for (task in queue.channel) {
-                try {
-                    withContext(dispatcher) {
-                        task.invoke()
+            consumerMutex.withLock {
+                for (task in queue.channel) {
+                    try {
+                        withContext(dispatcher) {
+                            task.invoke()
+                        }
+                    } catch (e: Exception) {
+                        if (!ignoreExceptions) {
+                            throw e
+                        }
                     }
-                } catch (e: Exception) {
-                    if (!ignoreExceptions) {
-                        throw e
+                    synchronized(lock) {
+                        queue.isIdle = queue.channel.isEmpty
                     }
-                }
-                synchronized(lock) {
-                    queue.isIdle = queue.channel.isEmpty
                 }
             }
         }
     }
 
+    /**
+     * Queues [task], returning false if it was dropped because the queue is full
+     */
     suspend fun enqueue(task: suspend () -> Unit): Boolean {
         return synchronized(lock) { send(task) }
     }
 
+    /**
+     * Cancels every task and runs [task] instead, returning once the cancelled tasks have finished
+     */
     suspend fun replace(task: suspend () -> Unit) {
-        replaceMutex.withLock {
-            cancelAndJoin()
-            enqueue(task)
+        // Queued in the same step as the cancel, so nothing can get in ahead of the replacement
+        val cancelled = synchronized(lock) {
+            cancelConsumer().also { send(task) }
         }
+        cancelled.join()
     }
 
     suspend fun skipIfRunning(task: suspend () -> Unit): Boolean {
@@ -64,16 +87,17 @@ class CoroutineQueueRunner(
     }
 
     suspend fun cancelAndJoin() {
-        val job = synchronized(lock) { consumerJob }
-        job.cancelAndJoin()
-        synchronized(lock) { queue.channel.close() }
+        synchronized(lock) { cancelConsumer() }.join()
     }
 
     fun cancel() {
-        synchronized(lock) {
-            consumerJob.cancel()
-            queue.channel.close()
-        }
+        synchronized(lock) { cancelConsumer() }
+    }
+
+    private fun cancelConsumer(): Job {
+        consumerJob.cancel()
+        queue.channel.close()
+        return consumerJob
     }
 
     private fun send(task: suspend () -> Unit): Boolean {

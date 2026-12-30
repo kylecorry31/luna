@@ -262,10 +262,10 @@ class CoroutineQueueRunnerTest {
         runner.cancelAndJoin()
 
         // The consumer is restarted by the first enqueue, which must not fall back to a suspending
-        // channel - a full queue drops the latest task instead of rejecting it.
-        assertEquals(true, runner.enqueue { delay(100) })
-        assertEquals(true, runner.enqueue { delay(100) })
-        assertEquals(true, runner.enqueue { delay(100) })
+        // channel - a full queue drops the latest task and reports it.
+        runner.enqueue { delay(100) }
+        runner.enqueue { delay(100) }
+        assertEquals(false, runner.enqueue { delay(100) })
 
         runner.cancelAndJoin()
     }
