@@ -21,7 +21,6 @@ class ChangeDetectorPropertyTest {
 
     private fun checkChanges(create: () -> ChangeDetector) {
         checkStateMachine(
-            seed = 1,
             model = { Model() },
             system = create,
             generate = { _ -> dependenciesOrReset() }

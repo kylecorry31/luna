@@ -14,7 +14,6 @@ class SchmittTriggerPropertyTest {
 
     private fun checkHysteresis(trueIfAbove: Boolean) {
         checkStateMachine(
-            seed = 1,
             model = { Model() },
             system = { SchmittTrigger(10f, 2f, trueIfAbove) },
             generate = { _ -> edgeInt(7..13).toFloat() }

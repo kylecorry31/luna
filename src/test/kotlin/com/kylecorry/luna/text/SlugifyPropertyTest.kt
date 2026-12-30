@@ -18,14 +18,14 @@ class SlugifyPropertyTest {
 
     @Test
     fun `a slug only contains lower case letters, digits and dashes`() {
-        checkProperty(seed = 1, generate = { text() }) { input ->
+        checkProperty(generate = { text() }) { input ->
             Regex("[a-z0-9-]*").matches(input.slugify())
         }
     }
 
     @Test
     fun `slugifying a slug does not change it`() {
-        checkProperty(seed = 1, generate = { text() }) { input ->
+        checkProperty(generate = { text() }) { input ->
             val slug = input.slugify()
             slug.slugify() == slug
         }

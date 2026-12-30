@@ -20,7 +20,7 @@ class ListExtensionsPropertyTest {
 
     @Test
     fun `each selected position is kept once, in list order`() {
-        checkProperty(seed = 1, generate = { selection() }) { (items, indices) ->
+        checkProperty(generate = { selection() }) { (items, indices) ->
             items.filterIndices(indices) == indices.toSortedSet().mapNotNull { items.getOrNull(it) }
         }
     }

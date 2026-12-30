@@ -24,7 +24,7 @@ class VarintReaderPropertyTest {
     // A second value follows, to show where the first one ended
     @Test
     fun `an encoded value reads back and only its own bytes are consumed`() {
-        checkProperty(1000, seed = 1, generate = { edgeLong() }) { value ->
+        checkProperty(1000, generate = { edgeLong() }) { value ->
             val bytes = encode(value)
             val reader = VarintReader(bytes + 42.toByte())
             reader.nextLong() == value && reader.offset == bytes.size && reader.nextInt() == 42

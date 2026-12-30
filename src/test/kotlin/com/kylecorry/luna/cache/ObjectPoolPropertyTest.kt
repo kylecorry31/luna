@@ -37,7 +37,6 @@ class ObjectPoolPropertyTest {
     fun `available objects are reused and the pool never exceeds its capacity`() {
         val capacity = 3
         checkStateMachine(
-            seed = 1,
             model = { Model() },
             system = { ObjectPool(capacity) { Any() } },
             generate = { _ -> operation() }

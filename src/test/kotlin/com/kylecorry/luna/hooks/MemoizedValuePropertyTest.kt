@@ -27,7 +27,6 @@ class MemoizedValuePropertyTest {
     @Test
     fun `the value is only recomputed after the dependencies change, a failure or a reset`() {
         checkStateMachine(
-            seed = 1,
             model = { Model() },
             system = { MemoizedValue<Int?>() },
             generate = { _ -> operation() }
