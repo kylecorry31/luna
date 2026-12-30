@@ -1,21 +1,7 @@
 package com.kylecorry.luna.extensions
 
 fun <K, V> Map<K, V>.changes(other: Map<K, V>): Collection<K> {
-    val changes = mutableSetOf<K>()
-
-    // Key added or value changed
-    for (key in keys) {
-        if (other[key] != this[key]) {
-            changes.add(key)
-        }
+    return (keys + other.keys).filterTo(mutableSetOf()) {
+        containsKey(it) != other.containsKey(it) || this[it] != other[it]
     }
-
-    // Key removed
-    for (key in other.keys) {
-        if (!containsKey(key)) {
-            changes.add(key)
-        }
-    }
-
-    return changes
 }
