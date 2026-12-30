@@ -7,6 +7,30 @@ import org.junit.jupiter.api.Test
 
 class StructTest {
     @Test
+    fun usesEnoughBytesForTheLargestFieldOffset() {
+        verifyForAll(listOf(0, 255, 256, 32512, 65535, 65536, 0xFFFFFF, 0x1000000)) { offset ->
+            val data = createStruct(offset, INT)
+            val width = when (offset) {
+                in 0..255 -> 1
+                in 256..65535 -> 2
+                in 65536..0xFFFFFF -> 3
+                else -> 4
+            }
+            data.writeInt(1, 42)
+            data.size == 2 + 2 * width + offset + INT &&
+                data.getFieldSize(0) == offset && data.readInt(1) == 42
+        }
+    }
+
+    @Test
+    fun rejectsInvalidLayoutsBeforeAllocation() {
+        assertThrows(IllegalArgumentException::class.java) { createStruct(*IntArray(256)) }
+        assertThrows(IllegalArgumentException::class.java) { createStruct(4, -1, 2) }
+        assertThrows(IllegalArgumentException::class.java) { createStruct(Int.MAX_VALUE) }
+        assertThrows(IllegalArgumentException::class.java) { createStruct(Int.MAX_VALUE, 1) }
+    }
+
+    @Test
     fun roundTripsAllDocumentedFieldCounts() {
         verifyForAll(1..255) { count ->
             val data = createStruct(*IntArray(count) { INT })

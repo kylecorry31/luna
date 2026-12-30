@@ -6,16 +6,26 @@ typealias struct = ByteArray
 
 /**
  * Creates a struct with the given field sizes.
- * Limited to 255 fields.
+ * Supports up to 255 nonnegative field sizes. Addresses are relative to the data block.
  */
 fun createStruct(vararg typeSizes: Int): struct {
     // First byte is the bytes per address
     // Second byte is the field count
     // Then address block (each points to the start of the field in as an index from the start)
     // Last block is the fields encoded as bytes
-    val totalFieldSize = typeSizes.sum()
-    val addressSize = totalFieldSize / 256 + 1
-    val struct = ByteArray(2 + typeSizes.size * addressSize + totalFieldSize)
+    require(typeSizes.size <= 255) { "A struct supports at most 255 fields" }
+    require(typeSizes.all { it >= 0 }) { "Field sizes must be nonnegative" }
+    val totalFieldSize = typeSizes.sumOf { it.toLong() }
+    val largestOffset = totalFieldSize - (typeSizes.lastOrNull() ?: 0)
+    val addressSize = when {
+        largestOffset <= 0xFF -> 1
+        largestOffset <= 0xFFFF -> 2
+        largestOffset <= 0xFFFFFF -> 3
+        else -> 4
+    }
+    val size = 2 + typeSizes.size * addressSize + totalFieldSize
+    require(size <= Int.MAX_VALUE) { "Struct is too large" }
+    val struct = ByteArray(size.toInt())
     struct[0] = addressSize.toByte()
     struct[1] = typeSizes.size.toByte()
     var offset = 0
