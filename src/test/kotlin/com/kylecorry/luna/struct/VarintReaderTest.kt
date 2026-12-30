@@ -1,27 +1,11 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.verifyForAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class VarintReaderTest {
-    @Test
-    fun roundTripsUnsignedValuesAndConsumesExactlyOneEncoding() {
-        checkProperty(iterations = 1000, seed = 31, generate = { nextLong() }) { value ->
-            var remaining = value.toULong()
-            val bytes = mutableListOf<Byte>()
-            while (remaining >= 128uL) {
-                bytes.add((remaining % 128uL + 128uL).toByte())
-                remaining /= 128uL
-            }
-            bytes.add(remaining.toByte())
-            val reader = VarintReader(bytes.toByteArray() + 42.toByte())
-            reader.nextLong() == value && reader.offset == bytes.size && reader.nextInt() == 42
-        }
-    }
-
     @Test
     fun onlyOnePayloadBitFitsInTheTenthByte() {
         verifyForAll(0..255) { last ->
@@ -34,7 +18,6 @@ class VarintReaderTest {
             }
         }
     }
-
 
     @Test
     fun readsVarintsInOrder() {

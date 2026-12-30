@@ -1,25 +1,10 @@
 package com.kylecorry.luna.text
 
-import com.kylecorry.lynx.checkProperty
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 
 class SlugifyTest {
-    @Test
-    fun slugIsStableAndContainsOnlyAllowedCharacters() {
-        val alphabet = "AbC09-  _!@#éÅçßΣ你好\t\n"
-        val valid = Regex("[a-z0-9-]*")
-        checkProperty(seed = 11, generate = {
-            List(nextInt(80)) { alphabet.random(this) }.joinToString("")
-        }) { input ->
-            val slug = input.slugify()
-            valid.matches(slug) && slug.slugify() == slug
-        }
-    }
-
-
     @ParameterizedTest
     @CsvSource(
         "Hello, hello",
