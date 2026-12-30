@@ -3,6 +3,7 @@ package com.kylecorry.luna.cache
 import com.kylecorry.luna.concurrency.SingleFlight
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
@@ -14,7 +15,14 @@ class MemoryLRUCache<K, T>(
     private val duration: Duration? = null
 ) : Cache<K, T> {
 
-    private val values = mutableMapOf<K, CachedValue<T>>()
+    private var clock = Clock.systemUTC()
+
+    internal constructor(size: Int, duration: Duration, clock: Clock) : this(size, duration) {
+        this.clock = clock
+    }
+
+    // Keep insertion order so peek can read without promoting an entry.
+    private val values = linkedMapOf<K, CachedValue<T>>()
     private val stateMutex = Mutex()
     private val singleFlight = SingleFlight<K, T>()
 
@@ -28,22 +36,30 @@ class MemoryLRUCache<K, T>(
 
     private suspend fun getCached(key: K, updateLastUsed: Boolean): CachedValue<T>? {
         return stateMutex.withLock {
-            if (hasValidCache(key)) {
-                val cached = values[key] ?: return@withLock null
-                if (updateLastUsed) {
-                    cached.cachedAt = Instant.now()
+            val cached = values[key] ?: return@withLock null
+            if (duration != null) {
+                val now = clock.instant()
+                if (cached.cachedAt > now || Duration.between(cached.cachedAt, now) > duration) {
+                    values.remove(key)
+                    return@withLock null
                 }
-                cached
-            } else {
-                null
+                if (updateLastUsed) cached.cachedAt = now
             }
+            if (updateLastUsed && size != null) {
+                values.remove(key)
+                values[key] = cached
+            }
+            cached
         }
     }
 
     override suspend fun put(key: K, value: T) {
         stateMutex.withLock {
-            values[key] = CachedValue(value, Instant.now())
-            removeOldest()
+            if (size != null) values.remove(key)
+            values[key] = CachedValue(value, if (duration == null) Instant.EPOCH else clock.instant())
+            if (size != null && values.size > size) {
+                values.remove(values.keys.first())
+            }
         }
     }
 
@@ -74,32 +90,6 @@ class MemoryLRUCache<K, T>(
         stateMutex.withLock {
             values.clear()
         }
-    }
-
-    private fun removeOldest() {
-        if (size == null) {
-            return
-        }
-        if (values.size <= size) {
-            return
-        }
-        val oldest = values.minByOrNull { it.value.cachedAt }?.key ?: return
-        values.remove(oldest)
-    }
-
-    private fun hasValidCache(key: K): Boolean {
-        return values.containsKey(key) && !isCacheExpired(key)
-    }
-
-    private fun isCacheExpired(key: K): Boolean {
-        if (duration == null) {
-            return false
-        }
-
-        val time = values[key]?.cachedAt ?: return false
-
-        val now = Instant.now()
-        return time > now || Duration.between(time, now) > duration
     }
 
     private class CachedValue<T>(val value: T, var cachedAt: Instant)

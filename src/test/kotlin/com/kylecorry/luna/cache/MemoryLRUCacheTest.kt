@@ -11,10 +11,15 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.milliseconds
 
 class MemoryLRUCacheTest {
+    private val fixedClock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
+
     private data class Access(val key: Int, val write: Boolean)
 
     @Test
@@ -25,7 +30,7 @@ class MemoryLRUCacheTest {
             if (history.size == 4) emptyList() else accesses.map { history + it }
         }) { history ->
             runBlocking {
-                val cache = MemoryLRUCache<Int, Int>(size = 2)
+                val cache = MemoryLRUCache<Int, Int>(2, Duration.ofSeconds(1), fixedClock)
                 val model = LinkedHashMap<Int, Int>(3, 0.75f, true)
                 history.forEachIndexed { index, (key, write) ->
                     if (write) {
@@ -179,12 +184,10 @@ class MemoryLRUCacheTest {
 
     @Test
     fun putEvictsLeastRecentlyUsedValueWhenOverSize() = runBlocking {
-        val cache = MemoryLRUCache<String, String>(size = 2)
+        val cache = MemoryLRUCache<String, String>(2, Duration.ofSeconds(1), fixedClock)
 
         cache.put("one", "1")
-        delay(5.milliseconds)
         cache.put("two", "2")
-        delay(5.milliseconds)
         cache.put("three", "3")
 
         assertNull(cache.get("one"))
@@ -194,14 +197,11 @@ class MemoryLRUCacheTest {
 
     @Test
     fun getMarksValueAsRecentlyUsed() = runBlocking {
-        val cache = MemoryLRUCache<String, String>(size = 2)
+        val cache = MemoryLRUCache<String, String>(2, Duration.ofSeconds(1), fixedClock)
 
         cache.put("one", "1")
-        delay(5.milliseconds)
         cache.put("two", "2")
-        delay(5.milliseconds)
         cache.get("one")
-        delay(5.milliseconds)
         cache.put("three", "3")
 
         assertEquals("1", cache.get("one"))
@@ -211,14 +211,11 @@ class MemoryLRUCacheTest {
 
     @Test
     fun peekDoesNotMarkValueAsRecentlyUsed() = runBlocking {
-        val cache = MemoryLRUCache<String, String>(size = 2)
+        val cache = MemoryLRUCache<String, String>(2, Duration.ofSeconds(1), fixedClock)
 
         cache.put("one", "1")
-        delay(5.milliseconds)
         cache.put("two", "2")
-        delay(5.milliseconds)
         assertEquals("1", cache.peek("one"))
-        delay(5.milliseconds)
         cache.put("three", "3")
 
         assertNull(cache.get("one"))
@@ -228,14 +225,11 @@ class MemoryLRUCacheTest {
 
     @Test
     fun getOrPutMarksCachedValueAsRecentlyUsed() = runBlocking {
-        val cache = MemoryLRUCache<String, String>(size = 2)
+        val cache = MemoryLRUCache<String, String>(2, Duration.ofSeconds(1), fixedClock)
 
         cache.put("one", "1")
-        delay(5.milliseconds)
         cache.put("two", "2")
-        delay(5.milliseconds)
         cache.getOrPut("one") { "lookup" }
-        delay(5.milliseconds)
         cache.put("three", "3")
 
         assertEquals("1", cache.get("one"))
