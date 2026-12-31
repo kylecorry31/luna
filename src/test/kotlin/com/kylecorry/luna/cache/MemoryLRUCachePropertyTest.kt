@@ -1,7 +1,7 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.system
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -84,51 +84,51 @@ class MemoryLRUCachePropertyTest {
 
     @Test
     fun `the cache holds the same entries as an LRU model with expiry`() {
-        checkStateMachine(
-            model = { Model(size, duration) },
-            system = {
-                val clock = TestClock()
-                clock to MemoryLRUCache<Int, Int>(size, duration, clock)
-            },
-            generate = { _ -> operation() }
-        ) { model, (clock, cache), operation ->
-            runBlocking {
-                val now = clock.now
-                when (operation) {
-                    is Operation.Put -> {
-                        cache.put(operation.key, operation.value)
-                        model.put(operation.key, operation.value, now)
-                        true
-                    }
+        system {
+            val clock = TestClock()
+            clock to MemoryLRUCache<Int, Int>(size, duration, clock)
+        }
+            .behavesLike { Model(size, duration) }
+            .forRandomSequences(
+                of = { operation() }
+            ) { model, (clock, cache), operation ->
+                runBlocking {
+                    val now = clock.now
+                    when (operation) {
+                        is Operation.Put -> {
+                            cache.put(operation.key, operation.value)
+                            model.put(operation.key, operation.value, now)
+                            true
+                        }
 
-                    is Operation.Get -> cache.get(operation.key) == model.read(operation.key, now, true)
+                        is Operation.Get -> cache.get(operation.key) == model.read(operation.key, now, true)
 
-                    is Operation.GetOrPut -> {
-                        val cached = model.read(operation.key, now, true)
-                        if (cached == null) model.put(operation.key, operation.value, now)
-                        cache.getOrPut(operation.key) { operation.value } == (cached ?: operation.value)
-                    }
+                        is Operation.GetOrPut -> {
+                            val cached = model.read(operation.key, now, true)
+                            if (cached == null) model.put(operation.key, operation.value, now)
+                            cache.getOrPut(operation.key) { operation.value } == (cached ?: operation.value)
+                        }
 
-                    is Operation.Peek -> cache.peek(operation.key) == model.read(operation.key, now, false)
+                        is Operation.Peek -> cache.peek(operation.key) == model.read(operation.key, now, false)
 
-                    is Operation.Invalidate -> {
-                        cache.invalidate(operation.key)
-                        model.remove(operation.key)
-                        true
-                    }
+                        is Operation.Invalidate -> {
+                            cache.invalidate(operation.key)
+                            model.remove(operation.key)
+                            true
+                        }
 
-                    is Operation.Wait -> {
-                        clock.now = now.plusSeconds(operation.seconds)
-                        true
-                    }
+                        is Operation.Wait -> {
+                            clock.now = now.plusSeconds(operation.seconds)
+                            true
+                        }
 
-                    Operation.Clear -> {
-                        cache.clear()
-                        model.clear()
-                        true
+                        Operation.Clear -> {
+                            cache.clear()
+                            model.clear()
+                            true
+                        }
                     }
                 }
             }
-        }
     }
 }

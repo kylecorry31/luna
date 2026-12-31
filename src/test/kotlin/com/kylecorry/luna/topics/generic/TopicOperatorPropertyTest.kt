@@ -1,7 +1,7 @@
 package com.kylecorry.luna.topics.generic
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 import java.util.Optional
 import kotlin.random.Random
@@ -61,7 +61,7 @@ class TopicOperatorPropertyTest {
     @Test
     fun `an operator's value matches its source whether or not it is subscribed`() {
         val operators = Operator.entries - Operator.Even
-        checkProperty(500, generate = { case(operators) }) { case ->
+        forRandom(500) { case(operators) }.holds { case ->
             val chain = Chain(case)
             val increments = case.operators.count { it == Operator.Increment }
             case.events.all { event ->
@@ -73,7 +73,7 @@ class TopicOperatorPropertyTest {
 
     @Test
     fun `a filtered value always passes the filter`() {
-        checkProperty(500, generate = { case(listOf(Operator.Even, Operator.Distinct, Operator.Replay)) }) { case ->
+        forRandom(500) { case(listOf(Operator.Even, Operator.Distinct, Operator.Replay)) }.holds { case ->
             val chain = Chain(case)
             val isFiltered = Operator.Even in case.operators
             case.events.all { event ->
@@ -85,10 +85,10 @@ class TopicOperatorPropertyTest {
 
     @Test
     fun `a new subscriber of a replaying topic is given the current value exactly once`() {
-        checkProperty(500, generate = {
+        forRandom(500) {
             val case = case(Operator.entries)
             case.copy(operators = case.operators + Operator.Replay)
-        }) { case ->
+        }.holds { case ->
             val chain = Chain(case)
             case.events.forEach { chain.apply(it) }
             val received = mutableListOf<Int>()

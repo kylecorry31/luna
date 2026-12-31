@@ -1,13 +1,13 @@
 package com.kylecorry.luna.collections
 
-import com.kylecorry.lynx.verifyForAll
+import com.kylecorry.lynx.forAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ListExtensionsTest {
     @Test
     fun combinationsMatchSubsetsByPosition() {
-        verifyForAll(0..8) { length ->
+        forAll(0..8).holds { length ->
             val items = (0 until length).toList()
             val subsets = (0 until (1 shl length)).map { mask ->
                 items.filter { mask and (1 shl it) != 0 }

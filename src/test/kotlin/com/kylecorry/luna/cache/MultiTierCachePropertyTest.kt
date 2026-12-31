@@ -1,9 +1,9 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
-import com.kylecorry.lynx.checkProperty
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.system
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -36,60 +36,60 @@ class MultiTierCachePropertyTest {
 
     @Test
     fun `each tier holds what the operations put in it`() {
-        checkStateMachine(
-            model = { Model() },
-            system = { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) },
-            generate = { _ -> operation() }
-        ) { model, cache, (action, key, value) ->
-            runBlocking {
-                val (top, bottom) = cache.caches
-                val expected = model.values[key]
-                val isCorrect = when (action) {
-                    Action.Put -> {
-                        cache.put(key, value)
-                        model.values[key] = value
-                        model.promoted.add(key)
-                        true
-                    }
+        system { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) }
+            .behavesLike { Model() }
+            .forRandomSequences(
+                of = { operation() }
+            ) { model, cache, (action, key, value) ->
+                runBlocking {
+                    val (top, bottom) = cache.caches
+                    val expected = model.values[key]
+                    val isCorrect = when (action) {
+                        Action.Put -> {
+                            cache.put(key, value)
+                            model.values[key] = value
+                            model.promoted.add(key)
+                            true
+                        }
 
-                    Action.Get -> {
-                        if (expected != null) model.promoted.add(key)
-                        cache.get(key) == expected
-                    }
+                        Action.Get -> {
+                            if (expected != null) model.promoted.add(key)
+                            cache.get(key) == expected
+                        }
 
-                    Action.Peek -> cache.peek(key) == expected
+                        Action.Peek -> cache.peek(key) == expected
 
-                    Action.GetOrPut -> {
-                        model.promoted.add(key)
-                        cache.getOrPut(key) { value } == model.values.getOrPut(key) { value }
-                    }
+                        Action.GetOrPut -> {
+                            model.promoted.add(key)
+                            cache.getOrPut(key) { value } == model.values.getOrPut(key) { value }
+                        }
 
-                    Action.EvictTop -> {
-                        top.invalidate(key)
-                        model.promoted.remove(key)
-                        true
-                    }
+                        Action.EvictTop -> {
+                            top.invalidate(key)
+                            model.promoted.remove(key)
+                            true
+                        }
 
-                    Action.Invalidate -> {
-                        cache.invalidate(key)
-                        model.values.remove(key)
-                        model.promoted.remove(key)
-                        true
-                    }
+                        Action.Invalidate -> {
+                            cache.invalidate(key)
+                            model.values.remove(key)
+                            model.promoted.remove(key)
+                            true
+                        }
 
-                    Action.Clear -> {
-                        cache.clear()
-                        model.values.clear()
-                        model.promoted.clear()
-                        true
+                        Action.Clear -> {
+                            cache.clear()
+                            model.values.clear()
+                            model.promoted.clear()
+                            true
+                        }
                     }
-                }
-                isCorrect && keys.all {
-                    val topValue = if (it in model.promoted) model.values[it] else null
-                    top.peek(it) == topValue && bottom.peek(it) == model.values[it]
+                    isCorrect && keys.all {
+                        val topValue = if (it in model.promoted) model.values[it] else null
+                        top.peek(it) == topValue && bottom.peek(it) == model.values[it]
+                    }
                 }
             }
-        }
     }
 
     // Pauses before and after every operation, so other operations can happen in between
@@ -124,7 +124,7 @@ class MultiTierCachePropertyTest {
 
     @Test
     fun `the top tier never keeps a value the bottom tier no longer has`() {
-        checkProperty(500, generate = { overlap() }) { (operations, order) ->
+        forRandom(500) { overlap() }.holds { (operations, order) ->
             val top = MemoryLRUCache<Int, Int>()
             val bottom = MemoryLRUCache<Int, Int>()
             val cache = MultiTierCache(SlowCache(top), SlowCache(bottom))

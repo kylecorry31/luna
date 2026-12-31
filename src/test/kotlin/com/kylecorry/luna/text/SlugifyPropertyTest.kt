@@ -1,7 +1,7 @@
 package com.kylecorry.luna.text
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -18,14 +18,14 @@ class SlugifyPropertyTest {
 
     @Test
     fun `a slug only contains lower case letters, digits and dashes`() {
-        checkProperty(generate = { text() }) { input ->
+        forRandom { text() }.holds { input ->
             Regex("[a-z0-9-]*").matches(input.slugify())
         }
     }
 
     @Test
     fun `slugifying a slug does not change it`() {
-        checkProperty(generate = { text() }) { input ->
+        forRandom { text() }.holds { input ->
             val slug = input.slugify()
             slug.slugify() == slug
         }

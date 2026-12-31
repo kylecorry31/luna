@@ -1,7 +1,7 @@
 package com.kylecorry.luna.streams
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -36,7 +36,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `reading up to a delimiter stops at its first match and leaves the rest unread`() {
-        checkProperty(1000, generate = { delimited() }) { (input, delimiter) ->
+        forRandom(1000) { delimited() }.holds { (input, delimiter) ->
             val start = input.windowed(delimiter.size).indexOf(delimiter)
             val expected = if (start < 0) input else input.take(start)
             val remaining = if (start < 0) emptyList() else input.drop(start + delimiter.size)
@@ -48,7 +48,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `written lines read back unchanged`() {
-        checkProperty(200, generate = { List(edgeInt(1..5)) { line() } }) { lines ->
+        forRandom(200) { List(edgeInt(1..5)) { line() } }.holds { lines ->
             val output = ByteArrayOutputStream()
             lines.forEach { output.write("$it\n") }
             val input = output.toByteArray().inputStream()
@@ -58,7 +58,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `reading lines until a delimiter returns everything before the line which ends with it`() {
-        checkProperty(500, generate = { linesWithDelimiter() }) { lines ->
+        forRandom(500) { linesWithDelimiter() }.holds { lines ->
             val trimmed = lines.map { it.trim() }
             val last = trimmed.indexOfFirst { it.endsWith("END") }
             val expected = if (last < 0) {

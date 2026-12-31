@@ -1,9 +1,9 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.serialization.TextSerializer
-import com.kylecorry.lynx.checkProperty
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.system
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,52 +87,52 @@ class DiskLRUCachePropertyTest {
     @Test
     fun `the cache holds the same entries as an LRU model`() {
         val size = 2
-        checkStateMachine(
-            iterations = 50,
-            steps = 30,
-            // Ordered from least to most recently used
-            model = { LinkedHashMap<String, String>() },
-            system = {
-                val folder = createFolder()
-                folder to createCache(folder, size)
-            },
-            generate = { _ -> operation() }
-        ) { model, (folder, cache), operation ->
-            runBlocking {
-                when (operation) {
-                    is Operation.Put -> {
-                        cache.put(operation.key, operation.value)
-                        model.remove(operation.key)
-                        model[operation.key] = operation.value
-                        if (model.size > size) model.remove(model.keys.first())
-                    }
-
-                    is Operation.Get -> {
-                        cache.get(operation.key)
-                        model.remove(operation.key)?.let { model[operation.key] = it }
-                    }
-
-                    is Operation.Peek -> cache.peek(operation.key)
-
-                    is Operation.Invalidate -> {
-                        cache.invalidate(operation.key)
-                        model.remove(operation.key)
-                    }
-
-                    Operation.Clear -> {
-                        cache.clear()
-                        model.clear()
-                    }
-                }
-                entries(folder) == model
-            }
+        system {
+            val folder = createFolder()
+            folder to createCache(folder, size)
         }
+            // Ordered from least to most recently used
+            .behavesLike { LinkedHashMap<String, String>() }
+            .forRandomSequences(
+                iterations = 50,
+                of = { operation() },
+                steps = 30
+            ) { model, (folder, cache), operation ->
+                runBlocking {
+                    when (operation) {
+                        is Operation.Put -> {
+                            cache.put(operation.key, operation.value)
+                            model.remove(operation.key)
+                            model[operation.key] = operation.value
+                            if (model.size > size) model.remove(model.keys.first())
+                        }
+
+                        is Operation.Get -> {
+                            cache.get(operation.key)
+                            model.remove(operation.key)?.let { model[operation.key] = it }
+                        }
+
+                        is Operation.Peek -> cache.peek(operation.key)
+
+                        is Operation.Invalidate -> {
+                            cache.invalidate(operation.key)
+                            model.remove(operation.key)
+                        }
+
+                        Operation.Clear -> {
+                            cache.clear()
+                            model.clear()
+                        }
+                    }
+                    entries(folder) == model
+                }
+            }
     }
 
     // Which writes overlap depends on the threads, so a seed may not replay a failure
     @Test
     fun `asynchronous writes leave the cache as if they ran in order`() {
-        checkProperty(100, generate = { writes() }, maxShrinks = 0) { operations ->
+        forRandom(100, maxShrinks = 0) { writes() }.holds { operations ->
             val job = SupervisorJob()
             val folder = createFolder()
             val cache = createCache(folder, scope = CoroutineScope(job + Dispatchers.IO))

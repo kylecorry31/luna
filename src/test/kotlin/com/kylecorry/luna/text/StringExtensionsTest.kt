@@ -1,6 +1,6 @@
 package com.kylecorry.luna.text
 
-import com.kylecorry.lynx.verifyForAll
+import com.kylecorry.lynx.forAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -9,10 +9,10 @@ import org.junit.jupiter.params.provider.CsvSource
 class StringExtensionsTest {
     @Test
     fun integerParsersRespectSignedBounds() {
-        verifyForAll(listOf(Int.MIN_VALUE, Int.MAX_VALUE)) { it.toString().toIntCompat() == it }
-        verifyForAll(listOf(Long.MIN_VALUE, Long.MAX_VALUE)) { it.toString().toLongCompat() == it }
-        verifyForAll(listOf("-2147483649", "2147483648")) { it.toIntCompat() == null }
-        verifyForAll(listOf("-9223372036854775809", "9223372036854775808")) {
+        forAll(listOf(Int.MIN_VALUE, Int.MAX_VALUE)).holds { it.toString().toIntCompat() == it }
+        forAll(listOf(Long.MIN_VALUE, Long.MAX_VALUE)).holds { it.toString().toLongCompat() == it }
+        forAll(listOf("-2147483649", "2147483648")).holds { it.toIntCompat() == null }
+        forAll(listOf("-9223372036854775809", "9223372036854775808")).holds {
             it.toLongCompat() == null
         }
     }
@@ -32,14 +32,14 @@ class StringExtensionsTest {
 
         var inputs = listOf("")
         for (length in 0..8) {
-            verifyForAll(inputs) { it.areBracketsBalanced('[', ']') == matchesStack(it) }
+            forAll(inputs).holds { it.areBracketsBalanced('[', ']') == matchesStack(it) }
             if (length < 8) inputs = inputs.flatMap { prefix -> "[]x".map { prefix + it } }
         }
     }
 
     @Test
     fun rejectsNonFiniteNumbers() {
-        verifyForAll(listOf("NaN", "Infinity", "-Infinity", "1e999", "-1e999")) {
+        forAll(listOf("NaN", "Infinity", "-Infinity", "1e999", "-1e999")).holds {
             it.toFloatCompat() == null && it.toDoubleCompat() == null
         }
     }

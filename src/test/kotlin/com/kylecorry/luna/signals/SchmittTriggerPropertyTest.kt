@@ -1,7 +1,7 @@
 package com.kylecorry.luna.signals
 
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 
 /**
@@ -13,23 +13,23 @@ class SchmittTriggerPropertyTest {
     private class Model(var active: Boolean? = null)
 
     private fun checkHysteresis(trueIfAbove: Boolean) {
-        checkStateMachine(
-            model = { Model() },
-            system = { SchmittTrigger(10f, 2f, trueIfAbove) },
-            generate = { _ -> edgeInt(7..13).toFloat() }
-        ) { model, trigger, value ->
-            // How far the value is past the threshold, in the direction which activates
-            val distance = if (trueIfAbove) value - 10f else 10f - value
-            val expected = when {
-                model.active == null -> distance >= 0
-                distance >= 2f -> true
-                distance < -2f -> false
-                else -> model.active!!
+        system { SchmittTrigger(10f, 2f, trueIfAbove) }
+            .behavesLike { Model() }
+            .forRandomSequences(
+                of = { edgeInt(7..13).toFloat() }
+            ) { model, trigger, value ->
+                // How far the value is past the threshold, in the direction which activates
+                val distance = if (trueIfAbove) value - 10f else 10f - value
+                val expected = when {
+                    model.active == null -> distance >= 0
+                    distance >= 2f -> true
+                    distance < -2f -> false
+                    else -> model.active!!
+                }
+                model.active = expected
+                // The same value twice must give the same answer
+                trigger.update(value) == expected && trigger.update(value) == expected
             }
-            model.active = expected
-            // The same value twice must give the same answer
-            trigger.update(value) == expected && trigger.update(value) == expected
-        }
     }
 
     @Test

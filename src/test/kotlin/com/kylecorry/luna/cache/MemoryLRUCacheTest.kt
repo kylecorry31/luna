@@ -1,6 +1,6 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.lynx.verifyInvariant
+import com.kylecorry.lynx.forAllReachable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,9 +26,9 @@ class MemoryLRUCacheTest {
     fun evictsLeastRecentlyUsedAcrossBoundedAccessSequences() {
         val keys = 0..2
         val accesses = keys.flatMap { listOf(Access(it, true), Access(it, false)) }
-        verifyInvariant(emptyList<Access>(), successors = { history ->
+        forAllReachable(from = emptyList<Access>(), via = { history ->
             if (history.size == 4) emptyList() else accesses.map { history + it }
-        }) { history ->
+        }).holds { history ->
             runBlocking {
                 val cache = MemoryLRUCache<Int, Int>(2, Duration.ofSeconds(1), fixedClock)
                 val model = LinkedHashMap<Int, Int>(3, 0.75f, true)

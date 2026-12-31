@@ -1,8 +1,8 @@
 package com.kylecorry.luna.text
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
 import com.kylecorry.lynx.edgeLong
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 
 /**
@@ -13,14 +13,14 @@ class StringExtensionsPropertyTest {
 
     @Test
     fun `an integer reads back from its text`() {
-        checkProperty(1000, generate = { edgeInt() }) { value ->
+        forRandom(1000) { edgeInt() }.holds { value ->
             value.toString().toIntCompat() == value
         }
     }
 
     @Test
     fun `a long reads back from its text`() {
-        checkProperty(1000, generate = { edgeLong() }) { value ->
+        forRandom(1000) { edgeLong() }.holds { value ->
             value.toString().toLongCompat() == value
         }
     }
@@ -28,7 +28,7 @@ class StringExtensionsPropertyTest {
     // Infinity and NaN are rejected
     @Test
     fun `a finite number reads back with either decimal separator`() {
-        checkProperty(1000, generate = { edgeLong() }) { bits ->
+        forRandom(1000) { edgeLong() }.holds { bits ->
             val double = Double.fromBits(bits)
             val float = Float.fromBits(bits.toInt())
             listOf('.', ',').all { separator ->

@@ -1,7 +1,7 @@
 package com.kylecorry.luna.equality
 
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -20,22 +20,22 @@ class ChangeDetectorPropertyTest {
     }
 
     private fun checkChanges(create: () -> ChangeDetector) {
-        checkStateMachine(
-            model = { Model() },
-            system = create,
-            generate = { _ -> dependenciesOrReset() }
-        ) { model, detector, dependencies ->
-            if (dependencies == null) {
-                detector.reset()
-                model.previous = null
-                true
-            } else {
-                val changed = dependencies != model.previous
-                model.previous = dependencies
-                detector.hasChanges(dependencies.toTypedArray()) == changed &&
-                    !detector.hasChanges(dependencies.toTypedArray())
+        system { create() }
+            .behavesLike { Model() }
+            .forRandomSequences(
+                of = { dependenciesOrReset() }
+            ) { model, detector, dependencies ->
+                if (dependencies == null) {
+                    detector.reset()
+                    model.previous = null
+                    true
+                } else {
+                    val changed = dependencies != model.previous
+                    model.previous = dependencies
+                    detector.hasChanges(dependencies.toTypedArray()) == changed &&
+                        !detector.hasChanges(dependencies.toTypedArray())
+                }
             }
-        }
     }
 
     @Test

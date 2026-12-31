@@ -1,8 +1,8 @@
 package com.kylecorry.luna.concurrency
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -108,14 +108,14 @@ class CoroutineQueueRunnerPropertyTest {
 
     @Test
     fun `at most one task runs at a time`() {
-        checkProperty(500, generate = { operations() }) { operations ->
+        forRandom(500) { operations() }.holds { operations ->
             run(operations).maxRunning <= 1
         }
     }
 
     @Test
     fun `every task accepted since the last cancel or replace runs in order`() {
-        checkProperty(500, generate = { operations() }) { operations ->
+        forRandom(500) { operations() }.holds { operations ->
             val result = run(operations)
             result.started.filter { it in result.expected } == result.expected
         }
@@ -124,7 +124,7 @@ class CoroutineQueueRunnerPropertyTest {
     @Test
     fun `a task is accepted only if it will run`() {
         // Small sizes, so the queue is often full
-        checkProperty(500, generate = { edgeInt(0..3) to operations() }) { (queueSize, operations) ->
+        forRandom(500) { edgeInt(0..3) to operations() }.holds { (queueSize, operations) ->
             val result = run(operations, queueSize)
             result.started.filter { it in result.expected } == result.expected
         }

@@ -1,7 +1,7 @@
 package com.kylecorry.luna.hooks
 
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -26,38 +26,38 @@ class MemoizedValuePropertyTest {
 
     @Test
     fun `the value is only recomputed after the dependencies change, a failure or a reset`() {
-        checkStateMachine(
-            model = { Model() },
-            system = { MemoizedValue<Int?>() },
-            generate = { _ -> operation() }
-        ) { model, memo, (action, dependencies) ->
-            if (action == Action.Reset) {
-                memo.reset()
-                model.dependencies = null
-                return@checkStateMachine true
-            }
+        system { MemoizedValue<Int?>() }
+            .behavesLike { Model() }
+            .forRandomSequences(
+                of = { operation() }
+            ) { model, memo, (action, dependencies) ->
+                if (action == Action.Reset) {
+                    memo.reset()
+                    model.dependencies = null
+                    return@forRandomSequences true
+                }
 
-            val isMiss = model.dependencies != dependencies
-            val computed = if (action == Action.ComputeNull) null else dependencies.sum()
-            var computations = 0
-            val result = runCatching {
-                memo.getOrPut(*dependencies.toTypedArray()) {
-                    computations++
-                    check(action != Action.Fail) { "Computation failed" }
-                    computed
+                val isMiss = model.dependencies != dependencies
+                val computed = if (action == Action.ComputeNull) null else dependencies.sum()
+                var computations = 0
+                val result = runCatching {
+                    memo.getOrPut(*dependencies.toTypedArray()) {
+                        computations++
+                        check(action != Action.Fail) { "Computation failed" }
+                        computed
+                    }
+                }
+
+                if (isMiss && action == Action.Fail) {
+                    model.dependencies = null
+                    result.exceptionOrNull() is IllegalStateException && computations == 1
+                } else {
+                    if (isMiss) {
+                        model.dependencies = dependencies
+                        model.value = computed
+                    }
+                    result.getOrThrow() == model.value && computations == if (isMiss) 1 else 0
                 }
             }
-
-            if (isMiss && action == Action.Fail) {
-                model.dependencies = null
-                result.exceptionOrNull() is IllegalStateException && computations == 1
-            } else {
-                if (isMiss) {
-                    model.dependencies = dependencies
-                    model.value = computed
-                }
-                result.getOrThrow() == model.value && computations == if (isMiss) 1 else 0
-            }
-        }
     }
 }

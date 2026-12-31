@@ -1,7 +1,7 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.lynx.checkStateMachine
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -36,46 +36,46 @@ class ObjectPoolPropertyTest {
     @Test
     fun `available objects are reused and the pool never exceeds its capacity`() {
         val capacity = 3
-        checkStateMachine(
-            model = { Model() },
-            system = { ObjectPool(capacity) { Any() } },
-            generate = { _ -> operation() }
-        ) { model, pool, operation ->
-            val isCorrect = when (operation) {
-                Operation.Get -> if (model.borrowed.size == capacity) {
-                    runCatching { pool.get() }.exceptionOrNull() is RuntimeException
-                } else {
-                    val item = pool.get()
-                    val isNew = item !in model.borrowed
-                    val isReused = model.available.isEmpty() || model.available.remove(item)
-                    model.borrowed.add(item)
-                    isNew && isReused
-                }
-
-                is Operation.Release -> {
-                    if (operation.index < model.borrowed.size) {
-                        val item = model.borrowed.removeAt(operation.index)
-                        pool.release(item)
-                        model.available.add(item)
+        system { ObjectPool(capacity) { Any() } }
+            .behavesLike { Model() }
+            .forRandomSequences(
+                of = { operation() }
+            ) { model, pool, operation ->
+                val isCorrect = when (operation) {
+                    Operation.Get -> if (model.borrowed.size == capacity) {
+                        runCatching { pool.get() }.exceptionOrNull() is RuntimeException
+                    } else {
+                        val item = pool.get()
+                        val isNew = item !in model.borrowed
+                        val isReused = model.available.isEmpty() || model.available.remove(item)
+                        model.borrowed.add(item)
+                        isNew && isReused
                     }
-                    true
-                }
 
-                Operation.Reset -> {
-                    pool.reset()
-                    model.available.addAll(model.borrowed)
-                    model.borrowed.clear()
-                    true
-                }
+                    is Operation.Release -> {
+                        if (operation.index < model.borrowed.size) {
+                            val item = model.borrowed.removeAt(operation.index)
+                            pool.release(item)
+                            model.available.add(item)
+                        }
+                        true
+                    }
 
-                Operation.Clear -> {
-                    pool.clear()
-                    model.borrowed.clear()
-                    model.available.clear()
-                    true
+                    Operation.Reset -> {
+                        pool.reset()
+                        model.available.addAll(model.borrowed)
+                        model.borrowed.clear()
+                        true
+                    }
+
+                    Operation.Clear -> {
+                        pool.clear()
+                        model.borrowed.clear()
+                        model.available.clear()
+                        true
+                    }
                 }
+                isCorrect && pool.size == model.borrowed.size + model.available.size
             }
-            isCorrect && pool.size == model.borrowed.size + model.available.size
-        }
     }
 }

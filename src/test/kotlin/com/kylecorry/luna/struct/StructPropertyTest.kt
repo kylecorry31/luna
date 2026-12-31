@@ -1,8 +1,8 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
 import com.kylecorry.lynx.edgeLong
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 import java.nio.charset.Charset
 import kotlin.random.Random
@@ -35,7 +35,7 @@ class StructPropertyTest {
 
     @Test
     fun `every primitive reads back the bits which were written`() {
-        checkProperty(generate = { edgeLong() }) { bits ->
+        forRandom { edgeLong() }.holds { bits ->
             val data = createStruct(BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, BOOLEAN)
             data.writeByte(0, bits.toByte())
             data.writeShort(1, bits.toShort())
@@ -57,7 +57,7 @@ class StructPropertyTest {
     // Each field is filled first, so leftovers from the old value would show
     @Test
     fun `overwriting a field clears the old value and leaves its neighbors alone`() {
-        checkProperty(generate = { overwrite() }) { (bytes, text, padding) ->
+        forRandom { overwrite() }.holds { (bytes, text, padding) ->
             val capacity = bytes.size + padding
             val textCapacity = text.toByteArray().size + padding
             val data = createStruct(capacity, textCapacity, INT)
@@ -73,7 +73,7 @@ class StructPropertyTest {
 
     @Test
     fun `a string reads back with the charset it was written in`() {
-        checkProperty(500, generate = { encoded() }) { (text, charset, padding) ->
+        forRandom(500) { encoded() }.holds { (text, charset, padding) ->
             val data = createStruct(text.toByteArray(charset).size + padding)
             data.writeString(0, text, charset)
             data.readString(0, charset) == text

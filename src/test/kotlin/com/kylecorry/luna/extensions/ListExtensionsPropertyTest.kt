@@ -1,7 +1,7 @@
 package com.kylecorry.luna.extensions
 
-import com.kylecorry.lynx.checkProperty
 import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.forRandom
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -20,7 +20,7 @@ class ListExtensionsPropertyTest {
 
     @Test
     fun `each selected position is kept once, in list order`() {
-        checkProperty(generate = { selection() }) { (items, indices) ->
+        forRandom { selection() }.holds { (items, indices) ->
             items.filterIndices(indices) == indices.toSortedSet().mapNotNull { items.getOrNull(it) }
         }
     }
