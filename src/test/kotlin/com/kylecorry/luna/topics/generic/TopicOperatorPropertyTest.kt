@@ -62,7 +62,7 @@ class TopicOperatorPropertyTest {
     @Test
     fun `an operator's value matches its source whether or not it is subscribed`() {
         val operators = Operator.entries - Operator.Even
-        checkThat(everySample(500) { case(operators) }).satisfies { case ->
+        checkThat(everySample { case(operators) }).satisfies { case ->
             val chain = Chain(case)
             val increments = case.operators.count { it == Operator.Increment }
             case.events.all { event ->
@@ -75,7 +75,7 @@ class TopicOperatorPropertyTest {
     @Test
     fun `a filtered value always passes the filter`() {
         val operators = listOf(Operator.Even, Operator.Distinct, Operator.Replay)
-        checkThat(everySample(500) { case(operators) }).satisfies { case ->
+        checkThat(everySample { case(operators) }).satisfies { case ->
             val chain = Chain(case)
             val isFiltered = Operator.Even in case.operators
             case.events.all { event ->
@@ -87,7 +87,7 @@ class TopicOperatorPropertyTest {
 
     @Test
     fun `a new subscriber of a replaying topic is given the current value exactly once`() {
-        checkThat(everySample(500) {
+        checkThat(everySample {
             val case = case(Operator.entries)
             case.copy(operators = case.operators + Operator.Replay)
         }).satisfies { case ->

@@ -104,28 +104,28 @@ class CoroutineObjectPoolPropertyTest {
 
     @Test
     fun `objects and creations in progress never exceed the maximum size`() {
-        checkThat(everySample(500) { case() }).satisfies { case ->
+        checkThat(everySample { case() }).satisfies { case ->
             run(case).all { it.live + it.creating <= case.maxSize }
         }
     }
 
     @Test
     fun `an object is never held by two callers`() {
-        checkThat(everySample(500) { case() }).satisfies { case ->
+        checkThat(everySample { case() }).satisfies { case ->
             run(case).none { it.heldTwice }
         }
     }
 
     @Test
     fun `a released object is kept for reuse`() {
-        checkThat(everySample(500) { case() }).satisfies { case ->
+        checkThat(everySample { case() }).satisfies { case ->
             run(case).all { it.destroyed == 0 }
         }
     }
 
     @Test
     fun `a caller only waits when every slot is taken`() {
-        checkThat(everySample(500) { case() }).satisfies { case ->
+        checkThat(everySample { case() }).satisfies { case ->
             run(case).all { it.waiting == 0 || it.held + it.creating == case.maxSize }
         }
     }

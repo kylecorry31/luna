@@ -34,7 +34,7 @@ class BytePlanesPropertyTest {
 
     @Test
     fun `values stored in byte planes read back unchanged`() {
-        checkThat(everySample(500) { planes() }).satisfies { planes ->
+        checkThat(everySample { planes() }).satisfies { planes ->
             val data = write(planes)
             BytePlanes.readUnsigned(data, planes.offset, planes.values.size, planes.width).toList() == planes.values
         }

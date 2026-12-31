@@ -124,7 +124,7 @@ class MultiTierCachePropertyTest {
 
     @Test
     fun `the top tier never keeps a value the bottom tier no longer has`() {
-        checkThat(everySample(500) { overlap() }).satisfies { (operations, order) ->
+        checkThat(everySample { overlap() }).satisfies { (operations, order) ->
             val top = MemoryLRUCache<Int, Int>()
             val bottom = MemoryLRUCache<Int, Int>()
             val cache = MultiTierCache(SlowCache(top), SlowCache(bottom))

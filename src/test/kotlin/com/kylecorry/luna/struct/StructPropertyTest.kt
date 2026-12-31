@@ -74,7 +74,7 @@ class StructPropertyTest {
 
     @Test
     fun `a string reads back with the charset it was written in`() {
-        checkThat(everySample(500) { encoded() }).satisfies { (text, charset, padding) ->
+        checkThat(everySample { encoded() }).satisfies { (text, charset, padding) ->
             val data = createStruct(text.toByteArray(charset).size + padding)
             data.writeString(0, text, charset)
             data.readString(0, charset) == text

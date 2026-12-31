@@ -37,7 +37,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `reading up to a delimiter stops at its first match and leaves the rest unread`() {
-        checkThat(everySample(1000) { delimited() }).satisfies { (input, delimiter) ->
+        checkThat(everySample { delimited() }).satisfies { (input, delimiter) ->
             val start = input.windowed(delimiter.size).indexOf(delimiter)
             val expected = if (start < 0) input else input.take(start)
             val remaining = if (start < 0) emptyList() else input.drop(start + delimiter.size)
@@ -49,7 +49,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `written lines read back unchanged`() {
-        checkThat(everySample(200) { List(edgeCaseInt(1..5)) { line() } }).satisfies { lines ->
+        checkThat(everySample { List(edgeCaseInt(1..5)) { line() } }).satisfies { lines ->
             val output = ByteArrayOutputStream()
             lines.forEach { output.write("$it\n") }
             val input = output.toByteArray().inputStream()
@@ -59,7 +59,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `reading lines until a delimiter returns everything before the line which ends with it`() {
-        checkThat(everySample(500) { linesWithDelimiter() }).satisfies { lines ->
+        checkThat(everySample { linesWithDelimiter() }).satisfies { lines ->
             val trimmed = lines.map { it.trim() }
             val last = trimmed.indexOfFirst { it.endsWith("END") }
             val expected = if (last < 0) {

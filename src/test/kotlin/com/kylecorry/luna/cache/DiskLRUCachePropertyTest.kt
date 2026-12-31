@@ -94,7 +94,7 @@ class DiskLRUCachePropertyTest {
         })
             // Ordered from least to most recently used
             .behavesLike { LinkedHashMap<String, String>() }
-            .underRandomOperations(iterations = 50, steps = 30) { operation() }
+            .underRandomOperations { operation() }
             .whenApplying { model, (folder, cache), operation ->
                 runBlocking {
                     when (operation) {
@@ -130,7 +130,7 @@ class DiskLRUCachePropertyTest {
     // Which writes overlap depends on the threads, so a seed may not replay a failure
     @Test
     fun `asynchronous writes leave the cache as if they ran in order`() {
-        checkThat(everySample(100, maxShrinks = 0) { writes() }).satisfies { operations ->
+        checkThat(everySample(maxShrinks = 0) { writes() }).satisfies { operations ->
             val job = SupervisorJob()
             val folder = createFolder()
             val cache = createCache(folder, scope = CoroutineScope(job + Dispatchers.IO))

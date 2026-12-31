@@ -109,14 +109,14 @@ class CoroutineQueueRunnerPropertyTest {
 
     @Test
     fun `at most one task runs at a time`() {
-        checkThat(everySample(500) { operations() }).satisfies { operations ->
+        checkThat(everySample { operations() }).satisfies { operations ->
             run(operations).maxRunning <= 1
         }
     }
 
     @Test
     fun `every task accepted since the last cancel or replace runs in order`() {
-        checkThat(everySample(500) { operations() }).satisfies { operations ->
+        checkThat(everySample { operations() }).satisfies { operations ->
             val result = run(operations)
             result.started.filter { it in result.expected } == result.expected
         }
@@ -125,7 +125,7 @@ class CoroutineQueueRunnerPropertyTest {
     @Test
     fun `a task is accepted only if it will run`() {
         // Small sizes, so the queue is often full
-        checkThat(everySample(500) { edgeCaseInt(0..3) to operations() }).satisfies { (queueSize, operations) ->
+        checkThat(everySample { edgeCaseInt(0..3) to operations() }).satisfies { (queueSize, operations) ->
             val result = run(operations, queueSize)
             result.started.filter { it in result.expected } == result.expected
         }

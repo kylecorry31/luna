@@ -85,7 +85,7 @@ class LazyPriorityQueuePropertyTest {
     // The threads do not interleave the same way twice, so a seed does not replay a failure
     @Test
     fun `the count matches the items left after enqueueing and clearing at the same time`() {
-        checkThat(everySample(500, maxShrinks = 0) { work() }).satisfies { work ->
+        checkThat(everySample(maxShrinks = 0) { work() }).satisfies { work ->
             val queue = LazyPriorityQueue<Int>(10, naturalOrder())
             val start = CyclicBarrier(2)
             val enqueuer = thread {

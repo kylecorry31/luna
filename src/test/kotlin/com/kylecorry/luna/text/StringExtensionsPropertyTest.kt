@@ -14,14 +14,14 @@ class StringExtensionsPropertyTest {
 
     @Test
     fun `an integer reads back from its text`() {
-        checkThat(everySample(1000) { edgeCaseInt() }).satisfies { value ->
+        checkThat(everySample { edgeCaseInt() }).satisfies { value ->
             value.toString().toIntCompat() == value
         }
     }
 
     @Test
     fun `a long reads back from its text`() {
-        checkThat(everySample(1000) { edgeCaseLong() }).satisfies { value ->
+        checkThat(everySample { edgeCaseLong() }).satisfies { value ->
             value.toString().toLongCompat() == value
         }
     }
@@ -29,7 +29,7 @@ class StringExtensionsPropertyTest {
     // Infinity and NaN are rejected
     @Test
     fun `a finite number reads back with either decimal separator`() {
-        checkThat(everySample(1000) { edgeCaseLong() }).satisfies { bits ->
+        checkThat(everySample { edgeCaseLong() }).satisfies { bits ->
             val double = Double.fromBits(bits)
             val float = Float.fromBits(bits.toInt())
             listOf('.', ',').all { separator ->
