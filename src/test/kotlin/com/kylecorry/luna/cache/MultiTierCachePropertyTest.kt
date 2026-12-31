@@ -1,8 +1,9 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.everySample
 import com.kylecorry.lynx.system
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -36,11 +37,10 @@ class MultiTierCachePropertyTest {
 
     @Test
     fun `each tier holds what the operations put in it`() {
-        system { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) }
+        checkThat(system { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) })
             .behavesLike { Model() }
-            .forRandomSequences(
-                of = { operation() }
-            ) { model, cache, (action, key, value) ->
+            .underRandomOperations { operation() }
+            .whenApplying { model, cache, (action, key, value) ->
                 runBlocking {
                     val (top, bottom) = cache.caches
                     val expected = model.values[key]
@@ -115,16 +115,16 @@ class MultiTierCachePropertyTest {
 
     // Operations on one key, since operations on different keys do not affect each other's values
     private fun Random.overlap() = Overlap(
-        List(edgeInt(2..5)) {
+        List(edgeCaseInt(2..5)) {
             val actions = Action.entries - Action.Peek
-            Operation(actions.random(this), key = 0, value = edgeInt(0..5))
+            Operation(actions.random(this), key = 0, value = edgeCaseInt(0..5))
         },
         List(40) { nextInt(8) }
     )
 
     @Test
     fun `the top tier never keeps a value the bottom tier no longer has`() {
-        forRandom(500) { overlap() }.holds { (operations, order) ->
+        checkThat(everySample(500) { overlap() }).satisfies { (operations, order) ->
             val top = MemoryLRUCache<Int, Int>()
             val bottom = MemoryLRUCache<Int, Int>()
             val cache = MultiTierCache(SlowCache(top), SlowCache(bottom))

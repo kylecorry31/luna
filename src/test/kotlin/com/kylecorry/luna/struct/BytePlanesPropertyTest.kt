@@ -1,8 +1,9 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.edgeLong
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.edgeCaseLong
+import com.kylecorry.lynx.everySample
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
@@ -15,9 +16,9 @@ class BytePlanesPropertyTest {
     private data class Planes(val width: Int, val offset: Int, val values: List<Long>)
 
     private fun Random.planes(): Planes {
-        val width = edgeInt(1..7)
-        val values = List(edgeInt(0..32)) { edgeLong(0L..<(1L shl (8 * width))) }
-        return Planes(width, edgeInt(0..15), values)
+        val width = edgeCaseInt(1..7)
+        val values = List(edgeCaseInt(0..32)) { edgeCaseLong(0L..<(1L shl (8 * width))) }
+        return Planes(width, edgeCaseInt(0..15), values)
     }
 
     private fun write(planes: Planes): ByteArray {
@@ -33,7 +34,7 @@ class BytePlanesPropertyTest {
 
     @Test
     fun `values stored in byte planes read back unchanged`() {
-        forRandom(500) { planes() }.holds { planes ->
+        checkThat(everySample(500) { planes() }).satisfies { planes ->
             val data = write(planes)
             BytePlanes.readUnsigned(data, planes.offset, planes.values.size, planes.width).toList() == planes.values
         }

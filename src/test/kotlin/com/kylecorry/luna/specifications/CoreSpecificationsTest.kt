@@ -1,6 +1,7 @@
 package com.kylecorry.luna.specifications
 
-import com.kylecorry.lynx.forAll
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.everyValue
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -8,7 +9,7 @@ import org.junit.jupiter.api.Test
 class CoreSpecificationsTest {
     @Test
     fun booleanCompositionLaws() {
-        forAll(0..7).holds { bits ->
+        checkThat(everyValue(0..7)).satisfies { bits ->
             val a = BooleanSpecification<Unit>(bits and 1 != 0)
             val b = BooleanSpecification<Unit>(bits and 2 != 0)
             val c = BooleanSpecification<Unit>(bits and 4 != 0)

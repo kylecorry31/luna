@@ -1,7 +1,8 @@
 package com.kylecorry.luna.topics.generic
 
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.everySample
 import org.junit.jupiter.api.Test
 import java.util.Optional
 import kotlin.random.Random
@@ -24,11 +25,11 @@ class TopicOperatorPropertyTest {
     private data class Case(val initial: Int?, val operators: List<Operator>, val events: List<Event>)
 
     private fun Random.case(operators: List<Operator>) = Case(
-        if (nextBoolean()) edgeInt(0..3) else null,
-        List(edgeInt(1..4)) { operators.random(this) },
-        List(edgeInt(0..15)) {
+        if (nextBoolean()) edgeCaseInt(0..3) else null,
+        List(edgeCaseInt(1..4)) { operators.random(this) },
+        List(edgeCaseInt(0..15)) {
             when (nextInt(4)) {
-                0, 1 -> Event.Publish(edgeInt(0..3))
+                0, 1 -> Event.Publish(edgeCaseInt(0..3))
                 2 -> Event.Subscribe(nextInt(2))
                 else -> Event.Unsubscribe(nextInt(2))
             }
@@ -61,7 +62,7 @@ class TopicOperatorPropertyTest {
     @Test
     fun `an operator's value matches its source whether or not it is subscribed`() {
         val operators = Operator.entries - Operator.Even
-        forRandom(500) { case(operators) }.holds { case ->
+        checkThat(everySample(500) { case(operators) }).satisfies { case ->
             val chain = Chain(case)
             val increments = case.operators.count { it == Operator.Increment }
             case.events.all { event ->
@@ -73,7 +74,8 @@ class TopicOperatorPropertyTest {
 
     @Test
     fun `a filtered value always passes the filter`() {
-        forRandom(500) { case(listOf(Operator.Even, Operator.Distinct, Operator.Replay)) }.holds { case ->
+        val operators = listOf(Operator.Even, Operator.Distinct, Operator.Replay)
+        checkThat(everySample(500) { case(operators) }).satisfies { case ->
             val chain = Chain(case)
             val isFiltered = Operator.Even in case.operators
             case.events.all { event ->
@@ -85,10 +87,10 @@ class TopicOperatorPropertyTest {
 
     @Test
     fun `a new subscriber of a replaying topic is given the current value exactly once`() {
-        forRandom(500) {
+        checkThat(everySample(500) {
             val case = case(Operator.entries)
             case.copy(operators = case.operators + Operator.Replay)
-        }.holds { case ->
+        }).satisfies { case ->
             val chain = Chain(case)
             case.events.forEach { chain.apply(it) }
             val received = mutableListOf<Int>()

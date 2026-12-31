@@ -1,6 +1,7 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
@@ -22,7 +23,7 @@ class ObjectPoolPropertyTest {
     private fun Random.operation(): Operation {
         return when (nextInt(8)) {
             0, 1, 2, 3 -> Operation.Get
-            4, 5 -> Operation.Release(edgeInt(0..2))
+            4, 5 -> Operation.Release(edgeCaseInt(0..2))
             6 -> Operation.Reset
             else -> Operation.Clear
         }
@@ -36,11 +37,10 @@ class ObjectPoolPropertyTest {
     @Test
     fun `available objects are reused and the pool never exceeds its capacity`() {
         val capacity = 3
-        system { ObjectPool(capacity) { Any() } }
+        checkThat(system { ObjectPool(capacity) { Any() } })
             .behavesLike { Model() }
-            .forRandomSequences(
-                of = { operation() }
-            ) { model, pool, operation ->
+            .underRandomOperations { operation() }
+            .whenApplying { model, pool, operation ->
                 val isCorrect = when (operation) {
                     Operation.Get -> if (model.borrowed.size == capacity) {
                         runCatching { pool.get() }.exceptionOrNull() is RuntimeException

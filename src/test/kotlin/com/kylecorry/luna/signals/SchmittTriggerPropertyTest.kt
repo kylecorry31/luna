@@ -1,6 +1,7 @@
 package com.kylecorry.luna.signals
 
-import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 
@@ -13,11 +14,10 @@ class SchmittTriggerPropertyTest {
     private class Model(var active: Boolean? = null)
 
     private fun checkHysteresis(trueIfAbove: Boolean) {
-        system { SchmittTrigger(10f, 2f, trueIfAbove) }
+        checkThat(system { SchmittTrigger(10f, 2f, trueIfAbove) })
             .behavesLike { Model() }
-            .forRandomSequences(
-                of = { edgeInt(7..13).toFloat() }
-            ) { model, trigger, value ->
+            .underRandomOperations { edgeCaseInt(7..13).toFloat() }
+            .whenApplying { model, trigger, value ->
                 // How far the value is past the threshold, in the direction which activates
                 val distance = if (trueIfAbove) value - 10f else 10f - value
                 val expected = when {

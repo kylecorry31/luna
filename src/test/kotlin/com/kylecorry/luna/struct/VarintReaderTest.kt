@@ -1,6 +1,7 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.forAll
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.everyValue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -8,7 +9,7 @@ import org.junit.jupiter.api.Test
 class VarintReaderTest {
     @Test
     fun onlyOnePayloadBitFitsInTheTenthByte() {
-        forAll(0..255).holds { last ->
+        checkThat(everyValue(0..255)).satisfies { last ->
             val reader = VarintReader(ByteArray(9) { 0x80.toByte() } + last.toByte())
             if (last <= 1) {
                 reader.nextLong() == (last.toLong() shl 63) && reader.offset == 10

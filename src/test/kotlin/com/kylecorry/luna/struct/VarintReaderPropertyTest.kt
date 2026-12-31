@@ -1,7 +1,8 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.edgeLong
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseLong
+import com.kylecorry.lynx.everySample
 import org.junit.jupiter.api.Test
 
 /**
@@ -24,7 +25,7 @@ class VarintReaderPropertyTest {
     // A second value follows, to show where the first one ended
     @Test
     fun `an encoded value reads back and only its own bytes are consumed`() {
-        forRandom(1000) { edgeLong() }.holds { value ->
+        checkThat(everySample(1000) { edgeCaseLong() }).satisfies { value ->
             val bytes = encode(value)
             val reader = VarintReader(bytes + 42.toByte())
             reader.nextLong() == value && reader.offset == bytes.size && reader.nextInt() == 42

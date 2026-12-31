@@ -1,7 +1,8 @@
 package com.kylecorry.luna.streams
 
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.everySample
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -17,26 +18,26 @@ class StreamUtilsPropertyTest {
 
     // Half of the inputs are guaranteed to contain the delimiter
     private fun Random.delimited(): Delimited {
-        val delimiter = List(edgeInt(1..5)) { nextInt(3).toByte() }
-        val input = List(edgeInt(0..24)) { nextInt(3).toByte() }
+        val delimiter = List(edgeCaseInt(1..5)) { nextInt(3).toByte() }
+        val input = List(edgeCaseInt(0..24)) { nextInt(3).toByte() }
         return Delimited(if (nextBoolean()) input + delimiter + input else input, delimiter)
     }
 
     // Anything but a line feed, which ends a line
     private fun Random.line(): String {
         val characters = listOf("a", " ", "\t", "\r", "é", "中", "🏕", "\u0000")
-        return List(edgeInt(0..8)) { characters.random(this) }.joinToString("")
+        return List(edgeCaseInt(0..8)) { characters.random(this) }.joinToString("")
     }
 
     // Lines which often contain the delimiter, in the middle and at the end
     private fun Random.linesWithDelimiter(): List<String> {
         val parts = listOf("a", "b", " ", "END", "EN")
-        return List(edgeInt(0..5)) { List(edgeInt(0..4)) { parts.random(this) }.joinToString("") }
+        return List(edgeCaseInt(0..5)) { List(edgeCaseInt(0..4)) { parts.random(this) }.joinToString("") }
     }
 
     @Test
     fun `reading up to a delimiter stops at its first match and leaves the rest unread`() {
-        forRandom(1000) { delimited() }.holds { (input, delimiter) ->
+        checkThat(everySample(1000) { delimited() }).satisfies { (input, delimiter) ->
             val start = input.windowed(delimiter.size).indexOf(delimiter)
             val expected = if (start < 0) input else input.take(start)
             val remaining = if (start < 0) emptyList() else input.drop(start + delimiter.size)
@@ -48,7 +49,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `written lines read back unchanged`() {
-        forRandom(200) { List(edgeInt(1..5)) { line() } }.holds { lines ->
+        checkThat(everySample(200) { List(edgeCaseInt(1..5)) { line() } }).satisfies { lines ->
             val output = ByteArrayOutputStream()
             lines.forEach { output.write("$it\n") }
             val input = output.toByteArray().inputStream()
@@ -58,7 +59,7 @@ class StreamUtilsPropertyTest {
 
     @Test
     fun `reading lines until a delimiter returns everything before the line which ends with it`() {
-        forRandom(500) { linesWithDelimiter() }.holds { lines ->
+        checkThat(everySample(500) { linesWithDelimiter() }).satisfies { lines ->
             val trimmed = lines.map { it.trim() }
             val last = trimmed.indexOfFirst { it.endsWith("END") }
             val expected = if (last < 0) {

@@ -1,13 +1,14 @@
 package com.kylecorry.luna.struct
 
-import com.kylecorry.lynx.forAll
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.everyValue
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class StructTest {
     @Test
     fun usesEnoughBytesForTheLargestFieldOffset() {
-        forAll(listOf(0, 255, 256, 32512, 65535, 65536, 0xFFFFFF, 0x1000000)).holds { offset ->
+        checkThat(everyValue(listOf(0, 255, 256, 32512, 65535, 65536, 0xFFFFFF, 0x1000000))).satisfies { offset ->
             val data = createStruct(offset, INT)
             val width = when (offset) {
                 in 0..255 -> 1
@@ -31,7 +32,7 @@ class StructTest {
 
     @Test
     fun roundTripsAllDocumentedFieldCounts() {
-        forAll(1..255).holds { count ->
+        checkThat(everyValue(1..255)).satisfies { count ->
             val data = createStruct(*IntArray(count) { INT })
             repeat(count) { data.writeInt(it, it) }
             (0 until count).all { data.readInt(it) == it }

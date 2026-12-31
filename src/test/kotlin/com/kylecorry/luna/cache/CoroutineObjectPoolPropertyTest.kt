@@ -1,8 +1,9 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.everySample
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -32,13 +33,13 @@ class CoroutineObjectPoolPropertyTest {
 
     // Small pools, so callers often have to wait
     private fun Random.case() = Case(
-        edgeInt(1..3),
-        List(edgeInt(0..40)) {
+        edgeCaseInt(1..3),
+        List(edgeCaseInt(0..40)) {
             when (nextInt(6)) {
                 0, 1 -> Operation.Acquire
-                2 -> Operation.Create(edgeInt(0..3), nextBoolean())
-                3, 4 -> Operation.Release(edgeInt(0..3))
-                else -> Operation.Cancel(edgeInt(0..3))
+                2 -> Operation.Create(edgeCaseInt(0..3), nextBoolean())
+                3, 4 -> Operation.Release(edgeCaseInt(0..3))
+                else -> Operation.Cancel(edgeCaseInt(0..3))
             }
         }
     )
@@ -103,28 +104,28 @@ class CoroutineObjectPoolPropertyTest {
 
     @Test
     fun `objects and creations in progress never exceed the maximum size`() {
-        forRandom(500) { case() }.holds { case ->
+        checkThat(everySample(500) { case() }).satisfies { case ->
             run(case).all { it.live + it.creating <= case.maxSize }
         }
     }
 
     @Test
     fun `an object is never held by two callers`() {
-        forRandom(500) { case() }.holds { case ->
+        checkThat(everySample(500) { case() }).satisfies { case ->
             run(case).none { it.heldTwice }
         }
     }
 
     @Test
     fun `a released object is kept for reuse`() {
-        forRandom(500) { case() }.holds { case ->
+        checkThat(everySample(500) { case() }).satisfies { case ->
             run(case).all { it.destroyed == 0 }
         }
     }
 
     @Test
     fun `a caller only waits when every slot is taken`() {
-        forRandom(500) { case() }.holds { case ->
+        checkThat(everySample(500) { case() }).satisfies { case ->
             run(case).all { it.waiting == 0 || it.held + it.creating == case.maxSize }
         }
     }

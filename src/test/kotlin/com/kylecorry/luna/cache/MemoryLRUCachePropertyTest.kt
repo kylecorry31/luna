@@ -1,6 +1,7 @@
 package com.kylecorry.luna.cache
 
-import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -40,14 +41,14 @@ class MemoryLRUCachePropertyTest {
 
     // Waits are short compared to the expiry, apart from the longest, so most entries live for a few operations
     private fun Random.operation(): Operation {
-        val key = edgeInt(keys)
+        val key = edgeCaseInt(keys)
         return when (nextInt(12)) {
             0, 1, 2 -> Operation.Put(key, nextInt(100))
             3, 4 -> Operation.Get(key)
             5 -> Operation.GetOrPut(key, nextInt(100))
             6, 7 -> Operation.Peek(key)
             8 -> Operation.Invalidate(key)
-            9, 10 -> Operation.Wait(edgeInt(0..11).toLong())
+            9, 10 -> Operation.Wait(edgeCaseInt(0..11).toLong())
             else -> Operation.Clear
         }
     }
@@ -84,14 +85,13 @@ class MemoryLRUCachePropertyTest {
 
     @Test
     fun `the cache holds the same entries as an LRU model with expiry`() {
-        system {
+        checkThat(system {
             val clock = TestClock()
             clock to MemoryLRUCache<Int, Int>(size, duration, clock)
-        }
+        })
             .behavesLike { Model(size, duration) }
-            .forRandomSequences(
-                of = { operation() }
-            ) { model, (clock, cache), operation ->
+            .underRandomOperations { operation() }
+            .whenApplying { model, (clock, cache), operation ->
                 runBlocking {
                     val now = clock.now
                     when (operation) {

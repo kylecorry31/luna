@@ -1,8 +1,9 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.serialization.TextSerializer
-import com.kylecorry.lynx.edgeInt
-import com.kylecorry.lynx.forRandom
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
+import com.kylecorry.lynx.everySample
 import com.kylecorry.lynx.system
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ class DiskLRUCachePropertyTest {
     // Few keys, so they are often reused and evicted
     private val keys = listOf("a", "b", "c", "d")
 
-    private fun Random.put() = Operation.Put(keys.random(this), edgeInt().toString())
+    private fun Random.put() = Operation.Put(keys.random(this), edgeCaseInt().toString())
 
     // Puts are the most common, so the cache is usually full
     private fun Random.operation(): Operation {
@@ -52,11 +53,11 @@ class DiskLRUCachePropertyTest {
 
     // Writes mostly to one or two keys, so that writes to the same key overlap
     private fun Random.writes(): List<Operation> {
-        return List(edgeInt(1..12)) {
+        return List(edgeCaseInt(1..12)) {
             when (nextInt(8)) {
                 0 -> Operation.Invalidate(keys.take(2).random(this))
                 1 -> Operation.Clear
-                else -> Operation.Put(keys.take(2).random(this), edgeInt().toString())
+                else -> Operation.Put(keys.take(2).random(this), edgeCaseInt().toString())
             }
         }
     }
@@ -87,17 +88,14 @@ class DiskLRUCachePropertyTest {
     @Test
     fun `the cache holds the same entries as an LRU model`() {
         val size = 2
-        system {
+        checkThat(system {
             val folder = createFolder()
             folder to createCache(folder, size)
-        }
+        })
             // Ordered from least to most recently used
             .behavesLike { LinkedHashMap<String, String>() }
-            .forRandomSequences(
-                iterations = 50,
-                of = { operation() },
-                steps = 30
-            ) { model, (folder, cache), operation ->
+            .underRandomOperations(iterations = 50, steps = 30) { operation() }
+            .whenApplying { model, (folder, cache), operation ->
                 runBlocking {
                     when (operation) {
                         is Operation.Put -> {
@@ -132,7 +130,7 @@ class DiskLRUCachePropertyTest {
     // Which writes overlap depends on the threads, so a seed may not replay a failure
     @Test
     fun `asynchronous writes leave the cache as if they ran in order`() {
-        forRandom(100, maxShrinks = 0) { writes() }.holds { operations ->
+        checkThat(everySample(100, maxShrinks = 0) { writes() }).satisfies { operations ->
             val job = SupervisorJob()
             val folder = createFolder()
             val cache = createCache(folder, scope = CoroutineScope(job + Dispatchers.IO))

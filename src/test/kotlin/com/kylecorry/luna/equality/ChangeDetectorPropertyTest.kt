@@ -1,6 +1,7 @@
 package com.kylecorry.luna.equality
 
-import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
@@ -16,15 +17,14 @@ class ChangeDetectorPropertyTest {
     // Null means reset. The values have distinct hashes, so both detectors behave the same.
     private fun Random.dependenciesOrReset(): List<Int?>? {
         val values = listOf(null, 1, 2)
-        return if (nextInt(6) == 0) null else List(edgeInt(0..4)) { values.random(this) }
+        return if (nextInt(6) == 0) null else List(edgeCaseInt(0..4)) { values.random(this) }
     }
 
     private fun checkChanges(create: () -> ChangeDetector) {
-        system { create() }
+        checkThat(system { create() })
             .behavesLike { Model() }
-            .forRandomSequences(
-                of = { dependenciesOrReset() }
-            ) { model, detector, dependencies ->
+            .underRandomOperations { dependenciesOrReset() }
+            .whenApplying { model, detector, dependencies ->
                 if (dependencies == null) {
                     detector.reset()
                     model.previous = null

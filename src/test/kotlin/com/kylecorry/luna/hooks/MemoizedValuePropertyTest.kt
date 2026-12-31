@@ -1,6 +1,7 @@
 package com.kylecorry.luna.hooks
 
-import com.kylecorry.lynx.edgeInt
+import com.kylecorry.lynx.checkThat
+import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
@@ -17,7 +18,7 @@ class MemoizedValuePropertyTest {
     private data class Operation(val action: Action, val dependencies: List<Int>)
 
     // Short lists of two values, so the same dependencies often repeat
-    private fun Random.operation() = Operation(Action.entries.random(this), List(edgeInt(0..2)) { nextInt(2) })
+    private fun Random.operation() = Operation(Action.entries.random(this), List(edgeCaseInt(0..2)) { nextInt(2) })
 
     private class Model {
         var dependencies: List<Int>? = null
@@ -26,15 +27,14 @@ class MemoizedValuePropertyTest {
 
     @Test
     fun `the value is only recomputed after the dependencies change, a failure or a reset`() {
-        system { MemoizedValue<Int?>() }
+        checkThat(system { MemoizedValue<Int?>() })
             .behavesLike { Model() }
-            .forRandomSequences(
-                of = { operation() }
-            ) { model, memo, (action, dependencies) ->
+            .underRandomOperations { operation() }
+            .whenApplying { model, memo, (action, dependencies) ->
                 if (action == Action.Reset) {
                     memo.reset()
                     model.dependencies = null
-                    return@forRandomSequences true
+                    return@whenApplying true
                 }
 
                 val isMiss = model.dependencies != dependencies
