@@ -1,11 +1,12 @@
 package com.kylecorry.luna.struct
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyLong
+import com.kylecorry.lynx.anyValue
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.edgeCaseLong
-import com.kylecorry.lynx.everySample
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * Reading integers which are stored one byte plane at a time.
@@ -15,10 +16,14 @@ class BytePlanesPropertyTest {
 
     private data class Planes(val width: Int, val offset: Int, val values: List<Long>)
 
-    private fun Random.planes(): Planes {
-        val width = edgeCaseInt(1..7)
-        val values = List(edgeCaseInt(0..32)) { edgeCaseLong(0L..<(1L shl (8 * width))) }
-        return Planes(width, edgeCaseInt(0..15), values)
+    private fun anyPlanes() = anyValue {
+        val width = anyInt(1, 7).value
+        val values = anyList(anyLong(0, (1L shl (8 * width)) - 1), 0..32).value
+        Planes(
+            width = width,
+            offset = anyInt(0, 15).value,
+            values = values
+        )
     }
 
     private fun write(planes: Planes): ByteArray {
@@ -34,7 +39,7 @@ class BytePlanesPropertyTest {
 
     @Test
     fun `values stored in byte planes read back unchanged`() {
-        checkThat(everySample { planes() }).satisfies { planes ->
+        checkThat(anyPlanes()).satisfies { planes ->
             val data = write(planes)
             BytePlanes.readUnsigned(data, planes.offset, planes.values.size, planes.width).toList() == planes.values
         }

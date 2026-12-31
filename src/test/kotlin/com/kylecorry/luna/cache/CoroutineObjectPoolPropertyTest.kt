@@ -1,9 +1,14 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
+import com.kylecorry.lynx.anyBoolean
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyValue
+import com.kylecorry.lynx.anyWeighted
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
+import com.kylecorry.lynx.value
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -12,7 +17,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * Sharing a limited number of objects between coroutines.
@@ -31,18 +35,20 @@ class CoroutineObjectPoolPropertyTest {
 
     private data class Case(val maxSize: Int, val operations: List<Operation>)
 
-    // Small pools, so callers often have to wait
-    private fun Random.case() = Case(
-        edgeCaseInt(1..3),
-        List(edgeCaseInt(0..40)) {
-            when (nextInt(6)) {
-                0, 1 -> Operation.Acquire
-                2 -> Operation.Create(edgeCaseInt(0..3), nextBoolean())
-                3, 4 -> Operation.Release(edgeCaseInt(0..3))
-                else -> Operation.Cancel(edgeCaseInt(0..3))
-            }
-        }
+    private fun anyOperation() = anyWeighted(
+        2 to anyOf(Operation.Acquire),
+        1 to anyValue { Operation.Create(index = anyInt(0, 3).value, succeeds = anyBoolean().value) },
+        2 to anyValue { Operation.Release(anyInt(0, 3).value) },
+        1 to anyValue { Operation.Cancel(anyInt(0, 3).value) }
     )
+
+    // Small pools, so callers often have to wait
+    private fun anyCase() = anyValue {
+        Case(
+            maxSize = anyInt(1, 3).value,
+            operations = anyList(anyOperation(), 0..40).value
+        )
+    }
 
     private data class State(
         val live: Int,
@@ -104,28 +110,28 @@ class CoroutineObjectPoolPropertyTest {
 
     @Test
     fun `objects and creations in progress never exceed the maximum size`() {
-        checkThat(everySample { case() }).satisfies { case ->
+        checkThat(anyCase()).satisfies { case ->
             run(case).all { it.live + it.creating <= case.maxSize }
         }
     }
 
     @Test
     fun `an object is never held by two callers`() {
-        checkThat(everySample { case() }).satisfies { case ->
+        checkThat(anyCase()).satisfies { case ->
             run(case).none { it.heldTwice }
         }
     }
 
     @Test
     fun `a released object is kept for reuse`() {
-        checkThat(everySample { case() }).satisfies { case ->
+        checkThat(anyCase()).satisfies { case ->
             run(case).all { it.destroyed == 0 }
         }
     }
 
     @Test
     fun `a caller only waits when every slot is taken`() {
-        checkThat(everySample { case() }).satisfies { case ->
+        checkThat(anyCase()).satisfies { case ->
             run(case).all { it.waiting == 0 || it.held + it.creating == case.maxSize }
         }
     }

@@ -1,12 +1,16 @@
 package com.kylecorry.luna.struct
 
+import com.kylecorry.lynx.anyByte
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyLong
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyString
+import com.kylecorry.lynx.anyValue
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.edgeCaseLong
-import com.kylecorry.lynx.everySample
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
 import java.nio.charset.Charset
-import kotlin.random.Random
 
 /**
  * Fixed size fields packed into a byte array.
@@ -16,27 +20,38 @@ import kotlin.random.Random
 class StructPropertyTest {
 
     // Characters which take different numbers of bytes, some of which contain zero bytes in UTF-16
-    private fun Random.text(): String {
-        val characters = listOf("a", "é", "Ā", "中", "🏕")
-        return List(edgeCaseInt(0..16)) { characters.random(this) }.joinToString("")
-    }
+    private fun anyText() = anyString(0..16, listOf("a", "é", "Ā", "中", "🏕"))
+
+    // The bits shared by every primitive, each of which takes as many as it holds
+    private fun anyBits() = anyLong()
 
     private data class Overwrite(val bytes: ByteArray, val text: String, val padding: Int)
 
-    private fun Random.overwrite() = Overwrite(nextBytes(edgeCaseInt(0..511)), text(), edgeCaseInt(0..15))
+    private fun anyOverwrite() = anyValue {
+        Overwrite(
+            bytes = anyList(anyByte(), 0..511).value.toByteArray(),
+            text = anyText().value,
+            padding = anyInt(0, 15).value
+        )
+    }
 
     private data class Encoded(val text: String, val charset: Charset, val padding: Int)
 
-    private fun Random.encoded(): Encoded {
-        val charsets = listOf(
-            Charsets.UTF_8, Charsets.UTF_16, Charsets.UTF_16LE, Charsets.UTF_16BE, Charsets.UTF_32LE
+    private fun anyCharset() = anyOf(
+        Charsets.UTF_8, Charsets.UTF_16, Charsets.UTF_16LE, Charsets.UTF_16BE, Charsets.UTF_32LE
+    )
+
+    private fun anyEncoded() = anyValue {
+        Encoded(
+            text = anyText().value,
+            charset = anyCharset().value,
+            padding = anyInt(0, 7).value
         )
-        return Encoded(text(), charsets.random(this), edgeCaseInt(0..7))
     }
 
     @Test
     fun `every primitive reads back the bits which were written`() {
-        checkThat(everySample { edgeCaseLong() }).satisfies { bits ->
+        checkThat(anyBits()).satisfies { bits ->
             val data = createStruct(BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, BOOLEAN)
             data.writeByte(0, bits.toByte())
             data.writeShort(1, bits.toShort())
@@ -58,7 +73,7 @@ class StructPropertyTest {
     // Each field is filled first, so leftovers from the old value would show
     @Test
     fun `overwriting a field clears the old value and leaves its neighbors alone`() {
-        checkThat(everySample { overwrite() }).satisfies { (bytes, text, padding) ->
+        checkThat(anyOverwrite()).satisfies { (bytes, text, padding) ->
             val capacity = bytes.size + padding
             val textCapacity = text.toByteArray().size + padding
             val data = createStruct(capacity, textCapacity, INT)
@@ -74,7 +89,7 @@ class StructPropertyTest {
 
     @Test
     fun `a string reads back with the charset it was written in`() {
-        checkThat(everySample { encoded() }).satisfies { (text, charset, padding) ->
+        checkThat(anyEncoded()).satisfies { (text, charset, padding) ->
             val data = createStruct(text.toByteArray(charset).size + padding)
             data.writeString(0, text, charset)
             data.readString(0, charset) == text

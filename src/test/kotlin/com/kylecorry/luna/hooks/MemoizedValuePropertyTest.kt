@@ -1,10 +1,13 @@
 package com.kylecorry.luna.hooks
 
+import com.kylecorry.lynx.anyElement
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyValue
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * A value which is only recomputed when its dependencies change.
@@ -18,7 +21,12 @@ class MemoizedValuePropertyTest {
     private data class Operation(val action: Action, val dependencies: List<Int>)
 
     // Short lists of two values, so the same dependencies often repeat
-    private fun Random.operation() = Operation(Action.entries.random(this), List(edgeCaseInt(0..2)) { nextInt(2) })
+    private fun anyOperation() = anyValue {
+        Operation(
+            action = anyElement(Action.entries).value,
+            dependencies = anyList(anyInt(0, 1), 0..2).value
+        )
+    }
 
     private class Model {
         var dependencies: List<Int>? = null
@@ -29,7 +37,7 @@ class MemoizedValuePropertyTest {
     fun `the value is only recomputed after the dependencies change, a failure or a reset`() {
         checkThat(system { MemoizedValue<Int?>() })
             .behavesLike { Model() }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { model, memo, (action, dependencies) ->
                 if (action == Action.Reset) {
                     memo.reset()

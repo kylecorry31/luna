@@ -1,9 +1,11 @@
 package com.kylecorry.luna.concurrency
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
+import com.kylecorry.lynx.anyElement
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyPair
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,7 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * Running tasks one at a time, with replacing and cancelling.
@@ -25,9 +26,10 @@ class CoroutineQueueRunnerPropertyTest {
 
     private enum class Operation { Enqueue, SkipIfRunning, Replace, Cancel, Finish, Run }
 
-    private fun Random.operations(): List<Operation> {
-        return List(edgeCaseInt(0..30)) { Operation.entries.random(this) }
-    }
+    private fun anyOperations() = anyList(anyElement(Operation.entries), 0..30)
+
+    // Small sizes, so the queue is often full
+    private fun anySizedQueueOperations() = anyPair(anyInt(0, 3), anyOperations())
 
     private class Task(val id: Int) {
         val finish = CompletableDeferred<Unit>()
@@ -109,14 +111,14 @@ class CoroutineQueueRunnerPropertyTest {
 
     @Test
     fun `at most one task runs at a time`() {
-        checkThat(everySample { operations() }).satisfies { operations ->
+        checkThat(anyOperations()).satisfies { operations ->
             run(operations).maxRunning <= 1
         }
     }
 
     @Test
     fun `every task accepted since the last cancel or replace runs in order`() {
-        checkThat(everySample { operations() }).satisfies { operations ->
+        checkThat(anyOperations()).satisfies { operations ->
             val result = run(operations)
             result.started.filter { it in result.expected } == result.expected
         }
@@ -124,8 +126,7 @@ class CoroutineQueueRunnerPropertyTest {
 
     @Test
     fun `a task is accepted only if it will run`() {
-        // Small sizes, so the queue is often full
-        checkThat(everySample { edgeCaseInt(0..3) to operations() }).satisfies { (queueSize, operations) ->
+        checkThat(anySizedQueueOperations()).satisfies { queueSize, operations ->
             val result = run(operations, queueSize)
             result.started.filter { it in result.expected } == result.expected
         }

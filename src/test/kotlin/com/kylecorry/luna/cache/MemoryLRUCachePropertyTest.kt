@@ -1,8 +1,13 @@
 package com.kylecorry.luna.cache
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyLong
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyValue
+import com.kylecorry.lynx.anyWeighted
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -10,7 +15,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import kotlin.random.Random
 
 /**
  * The in memory cache with both a size limit and an expiry.
@@ -39,19 +43,18 @@ class MemoryLRUCachePropertyTest {
     private val size = 2
     private val duration = Duration.ofSeconds(10)
 
+    private fun anyKey() = anyInt(keys.first, keys.last)
+
     // Waits are short compared to the expiry, apart from the longest, so most entries live for a few operations
-    private fun Random.operation(): Operation {
-        val key = edgeCaseInt(keys)
-        return when (nextInt(12)) {
-            0, 1, 2 -> Operation.Put(key, nextInt(100))
-            3, 4 -> Operation.Get(key)
-            5 -> Operation.GetOrPut(key, nextInt(100))
-            6, 7 -> Operation.Peek(key)
-            8 -> Operation.Invalidate(key)
-            9, 10 -> Operation.Wait(edgeCaseInt(0..11).toLong())
-            else -> Operation.Clear
-        }
-    }
+    private fun anyOperation() = anyWeighted(
+        3 to anyValue { Operation.Put(key = anyKey().value, value = anyInt(0, 99).value) },
+        2 to anyValue { Operation.Get(anyKey().value) },
+        1 to anyValue { Operation.GetOrPut(key = anyKey().value, value = anyInt(0, 99).value) },
+        2 to anyValue { Operation.Peek(anyKey().value) },
+        1 to anyValue { Operation.Invalidate(anyKey().value) },
+        2 to anyValue { Operation.Wait(anyLong(0, 11).value) },
+        1 to anyOf(Operation.Clear)
+    )
 
     private data class Entry(val value: Int, val usedAt: Instant)
 
@@ -90,7 +93,7 @@ class MemoryLRUCachePropertyTest {
             clock to MemoryLRUCache<Int, Int>(size, duration, clock)
         })
             .behavesLike { Model(size, duration) }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { model, (clock, cache), operation ->
                 runBlocking {
                     val now = clock.now

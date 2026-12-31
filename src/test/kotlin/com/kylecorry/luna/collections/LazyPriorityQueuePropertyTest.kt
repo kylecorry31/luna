@@ -1,13 +1,15 @@
 package com.kylecorry.luna.collections
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyValue
+import com.kylecorry.lynx.anyWeighted
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CyclicBarrier
 import kotlin.concurrent.thread
-import kotlin.random.Random
 
 /**
  * A priority queue which can be added to without blocking.
@@ -24,14 +26,12 @@ class LazyPriorityQueuePropertyTest {
     }
 
     // Enqueues are the most common, so the queue has something in it
-    private fun Random.operation(): Operation {
-        return when (nextInt(7)) {
-            0, 1, 2 -> Operation.Enqueue(edgeCaseInt(0..4))
-            3, 4 -> Operation.Dequeue(edgeCaseInt(0..4))
-            5 -> Operation.Reverse
-            else -> Operation.Clear
-        }
-    }
+    private fun anyOperation() = anyWeighted(
+        3 to anyValue { Operation.Enqueue(anyInt(0, 4).value) },
+        2 to anyValue { Operation.Dequeue(anyInt(0, 4).value) },
+        1 to anyOf(Operation.Reverse),
+        1 to anyOf(Operation.Clear)
+    )
 
     // A queue whose priority order can be flipped
     private class ReversibleQueue {
@@ -45,7 +45,7 @@ class LazyPriorityQueuePropertyTest {
     fun `items are dequeued in priority order`() {
         checkThat(system { ReversibleQueue() })
             .behavesLike { mutableListOf<Int>() }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { items, system, operation ->
                 val queue = system.queue
                 val isCorrect = when (operation) {
@@ -80,12 +80,17 @@ class LazyPriorityQueuePropertyTest {
 
     private data class Work(val enqueues: Int, val clears: Int)
 
-    private fun Random.work() = Work(edgeCaseInt(1..200), edgeCaseInt(1..50))
+    private fun anyWork() = anyValue(maxShrinks = 0) {
+        Work(
+            enqueues = anyInt(1, 200).value,
+            clears = anyInt(1, 50).value
+        )
+    }
 
     // The threads do not interleave the same way twice, so a seed does not replay a failure
     @Test
     fun `the count matches the items left after enqueueing and clearing at the same time`() {
-        checkThat(everySample(maxShrinks = 0) { work() }).satisfies { work ->
+        checkThat(anyWork()).satisfies { work ->
             val queue = LazyPriorityQueue<Int>(10, naturalOrder())
             val start = CyclicBarrier(2)
             val enqueuer = thread {

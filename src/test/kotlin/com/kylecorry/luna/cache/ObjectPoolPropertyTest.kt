@@ -1,10 +1,13 @@
 package com.kylecorry.luna.cache
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyValue
+import com.kylecorry.lynx.anyWeighted
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * A pool of reusable objects.
@@ -20,14 +23,12 @@ class ObjectPoolPropertyTest {
     }
 
     // Gets are the most common, so the pool is often full
-    private fun Random.operation(): Operation {
-        return when (nextInt(8)) {
-            0, 1, 2, 3 -> Operation.Get
-            4, 5 -> Operation.Release(edgeCaseInt(0..2))
-            6 -> Operation.Reset
-            else -> Operation.Clear
-        }
-    }
+    private fun anyOperation() = anyWeighted(
+        4 to anyOf(Operation.Get),
+        2 to anyValue { Operation.Release(anyInt(0, 2).value) },
+        1 to anyOf(Operation.Reset),
+        1 to anyOf(Operation.Clear)
+    )
 
     private class Model {
         val borrowed = mutableListOf<Any>()
@@ -39,7 +40,7 @@ class ObjectPoolPropertyTest {
         val capacity = 3
         checkThat(system { ObjectPool(capacity) { Any() } })
             .behavesLike { Model() }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { model, pool, operation ->
                 val isCorrect = when (operation) {
                     Operation.Get -> if (model.borrowed.size == capacity) {

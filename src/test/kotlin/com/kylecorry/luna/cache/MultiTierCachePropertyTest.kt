@@ -1,17 +1,19 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.test_utils.ManualDispatcher
+import com.kylecorry.lynx.anyElement
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyValue
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * A cache made of a fast top tier over a slower bottom tier.
@@ -26,7 +28,13 @@ class MultiTierCachePropertyTest {
 
     private val keys = 0..2
 
-    private fun Random.operation() = Operation(Action.entries.random(this), keys.random(this), nextInt())
+    private fun anyOperation() = anyValue {
+        Operation(
+            action = anyElement(Action.entries).value,
+            key = anyElement(keys).value,
+            value = anyInt().value
+        )
+    }
 
     private class Model {
         val values = mutableMapOf<Int, Int>()
@@ -39,7 +47,7 @@ class MultiTierCachePropertyTest {
     fun `each tier holds what the operations put in it`() {
         checkThat(system { MultiTierCache(MemoryLRUCache<Int, Int>(), MemoryLRUCache()) })
             .behavesLike { Model() }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { model, cache, (action, key, value) ->
                 runBlocking {
                     val (top, bottom) = cache.caches
@@ -114,17 +122,24 @@ class MultiTierCachePropertyTest {
     private data class Overlap(val operations: List<Operation>, val order: List<Int>)
 
     // Operations on one key, since operations on different keys do not affect each other's values
-    private fun Random.overlap() = Overlap(
-        List(edgeCaseInt(2..5)) {
-            val actions = Action.entries - Action.Peek
-            Operation(actions.random(this), key = 0, value = edgeCaseInt(0..5))
-        },
-        List(40) { nextInt(8) }
-    )
+    private fun anyWrite() = anyValue {
+        Operation(
+            action = anyElement(Action.entries - Action.Peek).value,
+            key = 0,
+            value = anyInt(0, 5).value
+        )
+    }
+
+    private fun anyOverlap() = anyValue {
+        Overlap(
+            operations = anyList(anyWrite(), 2..5).value,
+            order = anyList(anyElement(0..7), 40..40).value
+        )
+    }
 
     @Test
     fun `the top tier never keeps a value the bottom tier no longer has`() {
-        checkThat(everySample { overlap() }).satisfies { (operations, order) ->
+        checkThat(anyOverlap()).satisfies { (operations, order) ->
             val top = MemoryLRUCache<Int, Int>()
             val bottom = MemoryLRUCache<Int, Int>()
             val cache = MultiTierCache(SlowCache(top), SlowCache(bottom))

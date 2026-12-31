@@ -1,10 +1,15 @@
 package com.kylecorry.luna.cache
 
 import com.kylecorry.luna.serialization.TextSerializer
+import com.kylecorry.lynx.anyElement
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyOf
+import com.kylecorry.lynx.anyValue
+import com.kylecorry.lynx.anyWeighted
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
 import com.kylecorry.lynx.system
+import com.kylecorry.lynx.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +20,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
-import kotlin.random.Random
 
 /**
  * The cache which keeps values in files.
@@ -38,29 +42,31 @@ class DiskLRUCachePropertyTest {
     // Few keys, so they are often reused and evicted
     private val keys = listOf("a", "b", "c", "d")
 
-    private fun Random.put() = Operation.Put(keys.random(this), edgeCaseInt().toString())
+    private fun anyPut(keys: List<String>) = anyValue {
+        Operation.Put(
+            key = anyElement(keys).value,
+            value = anyInt().value.toString()
+        )
+    }
 
     // Puts are the most common, so the cache is usually full
-    private fun Random.operation(): Operation {
-        return when (nextInt(10)) {
-            0, 1, 2, 3 -> put()
-            4, 5 -> Operation.Get(keys.random(this))
-            6, 7 -> Operation.Peek(keys.random(this))
-            8 -> Operation.Invalidate(keys.random(this))
-            else -> Operation.Clear
-        }
-    }
+    private fun anyOperation() = anyWeighted(
+        4 to anyPut(keys),
+        2 to anyValue { Operation.Get(anyElement(keys).value) },
+        2 to anyValue { Operation.Peek(anyElement(keys).value) },
+        1 to anyValue { Operation.Invalidate(anyElement(keys).value) },
+        1 to anyOf(Operation.Clear)
+    )
 
     // Writes mostly to one or two keys, so that writes to the same key overlap
-    private fun Random.writes(): List<Operation> {
-        return List(edgeCaseInt(1..12)) {
-            when (nextInt(8)) {
-                0 -> Operation.Invalidate(keys.take(2).random(this))
-                1 -> Operation.Clear
-                else -> Operation.Put(keys.take(2).random(this), edgeCaseInt().toString())
-            }
-        }
-    }
+    private fun anyWrite() = anyWeighted(
+        6 to anyPut(keys.take(2)),
+        1 to anyValue { Operation.Invalidate(anyElement(keys.take(2)).value) },
+        1 to anyOf(Operation.Clear)
+    )
+
+    // Not simplified, since a failure depends on the threads
+    private fun anyWrites() = anyList(anyWrite(), 1..12, maxShrinks = 0)
 
     private fun createFolder(): File = Files.createTempDirectory(root.toPath(), "cache").toFile()
 
@@ -94,7 +100,7 @@ class DiskLRUCachePropertyTest {
         })
             // Ordered from least to most recently used
             .behavesLike { LinkedHashMap<String, String>() }
-            .underRandomOperations { operation() }
+            .underRandomOperations(anyOperation())
             .whenApplying { model, (folder, cache), operation ->
                 runBlocking {
                     when (operation) {
@@ -130,7 +136,7 @@ class DiskLRUCachePropertyTest {
     // Which writes overlap depends on the threads, so a seed may not replay a failure
     @Test
     fun `asynchronous writes leave the cache as if they ran in order`() {
-        checkThat(everySample(maxShrinks = 0) { writes() }).satisfies { operations ->
+        checkThat(anyWrites()).satisfies { operations ->
             val job = SupervisorJob()
             val folder = createFolder()
             val cache = createCache(folder, scope = CoroutineScope(job + Dispatchers.IO))

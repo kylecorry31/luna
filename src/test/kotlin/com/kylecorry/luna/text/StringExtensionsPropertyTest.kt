@@ -1,9 +1,8 @@
 package com.kylecorry.luna.text
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyLong
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.edgeCaseLong
-import com.kylecorry.lynx.everySample
 import org.junit.jupiter.api.Test
 
 /**
@@ -12,16 +11,19 @@ import org.junit.jupiter.api.Test
  */
 class StringExtensionsPropertyTest {
 
+    // The bits of a floating point number, so that every value can be generated
+    private fun anyBits() = anyLong()
+
     @Test
     fun `an integer reads back from its text`() {
-        checkThat(everySample { edgeCaseInt() }).satisfies { value ->
+        checkThat(anyInt()).satisfies { value ->
             value.toString().toIntCompat() == value
         }
     }
 
     @Test
     fun `a long reads back from its text`() {
-        checkThat(everySample { edgeCaseLong() }).satisfies { value ->
+        checkThat(anyLong()).satisfies { value ->
             value.toString().toLongCompat() == value
         }
     }
@@ -29,7 +31,7 @@ class StringExtensionsPropertyTest {
     // Infinity and NaN are rejected
     @Test
     fun `a finite number reads back with either decimal separator`() {
-        checkThat(everySample { edgeCaseLong() }).satisfies { bits ->
+        checkThat(anyBits()).satisfies { bits ->
             val double = Double.fromBits(bits)
             val float = Float.fromBits(bits.toInt())
             listOf('.', ',').all { separator ->

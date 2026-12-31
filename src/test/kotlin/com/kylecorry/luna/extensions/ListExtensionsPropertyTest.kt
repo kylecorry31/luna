@@ -1,10 +1,11 @@
 package com.kylecorry.luna.extensions
 
+import com.kylecorry.lynx.anyInt
+import com.kylecorry.lynx.anyList
+import com.kylecorry.lynx.anyValue
 import com.kylecorry.lynx.checkThat
-import com.kylecorry.lynx.edgeCaseInt
-import com.kylecorry.lynx.everySample
+import com.kylecorry.lynx.value
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 /**
  * Picking items from a list by position.
@@ -14,14 +15,17 @@ class ListExtensionsPropertyTest {
 
     private data class Selection(val items: List<Int>, val indices: List<Int>)
 
-    private fun Random.selection(): Selection {
-        val items = List(edgeCaseInt(0..24)) { nextInt(10) }
-        return Selection(items, List(edgeCaseInt(0..49)) { edgeCaseInt(-5..items.size + 4) })
+    private fun anySelection() = anyValue {
+        val items = anyList(anyInt(0, 9), 0..24).value
+        Selection(
+            items = items,
+            indices = anyList(anyInt(-5, items.size + 4), 0..49).value
+        )
     }
 
     @Test
     fun `each selected position is kept once, in list order`() {
-        checkThat(everySample { selection() }).satisfies { (items, indices) ->
+        checkThat(anySelection()).satisfies { (items, indices) ->
             items.filterIndices(indices) == indices.toSortedSet().mapNotNull { items.getOrNull(it) }
         }
     }
